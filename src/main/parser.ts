@@ -75,6 +75,8 @@ interface ParserFailure {
     language: string | undefined;
     nodes: undefined;
     diagnostics: vscode.Diagnostic[];
+    foldingRanges?: undefined;
+    documentSymbols?: undefined;
 };
 
 /**
