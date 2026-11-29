@@ -518,7 +518,7 @@ function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.Can
                         prevLine = prevLine.substring(1).trimStart();
                     }
                     const delimiter2 = delimiter === '\t' ? '\\t' : delimiter === '' ? '$' : delimiter;
-                    const csvHeaderRegExp = new RegExp(`(?:("(?:""|[^"])*")|([^${delimiter2}]+))(${delimiter2}|\$)`, 'gy');
+                    const csvHeaderRegExp = new RegExp(`(?:("(?:""|[^"])*")|([^${delimiter2}]+))(${delimiter2}|$)`, 'gy');
                     const csvHeaderMatchAll = [...prevLine.matchAll(csvHeaderRegExp)];
                     if (
                         csvHeaderMatchAll.length === dataInRow0.length &&
