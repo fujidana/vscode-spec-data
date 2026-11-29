@@ -35,12 +35,17 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
     private lastScrollEditorTimeStamp = 0;
     private lastScrollPreviewTimeStamp = 0;
 
-    /** Returns the active (i.e., currently focused) preview, if it exists. */
+    /**
+     * Returns the active (i.e., currently focused) preview, if it exists.
+     */
     private get activePreview(): Preview | undefined {
         return this.previews.find(preview => preview.panel.active);
     }
 
-    /** Returns the live preview, if it exists. In some situations, there may be multiple live previews. In such cases, the first one is returned. */
+    /**
+     * Return the live (i.e., reused for selection) preview if it exists.
+     * If multiple live previews exist, return the first one found.
+     */
     private get livePreview(): Preview | undefined {
         return this.previews.find(preview => preview.mode === 'live');
     }
@@ -55,8 +60,8 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
         const makeShowPreviewCallback = (mode: 'live' | 'locked', showToSide: boolean) => {
             return (...args: unknown[]) => {
                 // Get the URIs of source files to be shown in the preview.
-                // The URI of the source file can be provided via the command arguments or 
-                // it can be inferred from the active editor.
+                // The URI of the source file can be provided via the command
+                // arguments or it can be inferred from the active editor.
                 let uris: vscode.Uri[];
                 if (args && args.length > 0) {
                     // Typically, the type of args is [vscode.Uri, vscode.Uri[]].
@@ -179,7 +184,8 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
                 preview.panel.title = vscode.l10n.t('[Preview] {0}', filePath.substring(filePath.lastIndexOf('/') + 1));
             } else {
                 // If the active view is not a live preview,
-                // 1) close the previous live view if it exists, and then 2) set the active view to live view.
+                // 1. close the previous live view if it exists, and then
+                // 2. set the active view to live view.
                 this.livePreview?.panel.dispose();
 
                 preview.mode = 'live';
@@ -312,9 +318,9 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
             this.colorThemeKind = colorTheme.kind;
         };
 
-        // When the extension is activated by opening a file this extension supports,
-        // the `onDidOpenTextDocument` event is not fired.
-        // Thus, run the parser session for each open document here.
+        // Parse all open documents here since the `onDidOpenTextDocument`
+        // event is not fired when the extension is activated by opening a file
+        // the extension supports.
         for (const document of vscode.workspace.textDocuments) {
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
                 this.runParserSession(document);
@@ -363,31 +369,26 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
     public provideFoldingRanges(document: vscode.TextDocument, _context: vscode.FoldingContext, token: vscode.CancellationToken): vscode.ProviderResult<vscode.FoldingRange[]> {
         if (token.isCancellationRequested) { return; }
 
-        return this.parserSessionMap.get(document.uri.toString())?.promise.then(
-            result => result?.nodes !== undefined ? result.foldingRanges : undefined
-        );
+        return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.foldingRanges);
     }
 
     // Required implementation of vscode.DocumentSymbolProvider.
     public provideDocumentSymbols(document: vscode.TextDocument, token: vscode.CancellationToken): vscode.ProviderResult<vscode.SymbolInformation[] | vscode.DocumentSymbol[]> {
         if (token.isCancellationRequested) { return; }
 
-        return this.parserSessionMap.get(document.uri.toString())?.promise.then(
-            result => result?.nodes !== undefined ? result.documentSymbols : undefined
-        );
+        return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.documentSymbols);
     }
 
     // Required implementation of vscode.CustomTextEditorProvider.
     public async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel, token: vscode.CancellationToken): Promise<void> {
         // console.log('Resolving custom editor for document: ', vscode.workspace.asRelativePath(document.uri));
 
-        // It appears this method is called after the didOpenTextDocument event is fired.
-        // Then, the parser session for the documentURI is already created and thus
-        // `workspace.openTextDocument(uri)` is not needed here.
+        // It appears that this method is called after `onDidOpenTextDocument`
+        // event and thus, the document is already parsed.
         const parserResult = await this.parserSessionMap.get(document.uri.toString())?.promise;
         if (token.isCancellationRequested) { return; }
 
-        // If the file cannot be parsed successfully, show an error message in the webview.
+        // Create a new preview with an error message if the file is not parsed successfully.
         if (parserResult?.nodes === undefined) {
             const reopenWithCommand = `<a href="command:workbench.action.reopenWithEditor">Reopen Editor With...</a>`;
 
@@ -399,19 +400,19 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
 </body>
 </html>`;
             return;
+        } else {
+            // Show the preview if the file is parsed successfully.
+            panel.webview.options = { enableScripts: true };
+            const config = vscode.workspace.getConfiguration('spec-data.preview');
+            const { language, nodes } = parserResult;
+            const enableMultipleSelection = config.get<boolean>('plot.enableMultipleSelection', false);
+            const enableRightAxis = config.get<boolean>('plot.enableRightAxis', false);
+            const preview: Preview = {
+                panel, mode: 'editor', uri: document.uri, language, nodes, enableMultipleSelection, enableRightAxis
+            };
+            this.postCreatePreview(preview);
+            return;
         }
-
-        // Show the preview if the file is parsed successfully.
-        panel.webview.options = { enableScripts: true };
-        const config = vscode.workspace.getConfiguration('spec-data.preview');
-        const { language, nodes } = parserResult;
-        const enableMultipleSelection = config.get<boolean>('plot.enableMultipleSelection', false);
-        const enableRightAxis = config.get<boolean>('plot.enableRightAxis', false);
-        const preview: Preview = {
-            panel, mode: 'editor', uri: document.uri, language, nodes, enableMultipleSelection, enableRightAxis
-        };
-        this.postCreatePreview(preview);
-        return;
     }
 
     // Required implementation of vscode.WebviewPanelSerializer.
@@ -546,9 +547,10 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
 
     /**
      * Parse the data of a file identified by its URI.
-     * If the document is already opened and the parser session exists, just return the existing session.
-     * Otherwise, open the document to trigger the `onDidOpenTextDocument` event and then, return 
-     * a parser session created by the event listener.
+     * If the document is already opened and the parser session exists, just
+     * return the existing session. Otherwise, open the document to trigger the
+     * `onDidOpenTextDocument` event and then, return a parser session created
+     * by the event listener.
      * @param uri URI of the file to be parsed.
      * @returns 
      */
@@ -562,12 +564,8 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
             await vscode.workspace.openTextDocument(uri);
             // console.log('Try to use parser session for document without editor:', vscode.workspace.asRelativePath(uri));
 
-            // It appears that the `workspace.openTextDocument(uri)` above immediately triggers the
-            // `onDidOpenTextDocument` event and thus the newly created parser session exists after
-            // this await function call.
-            // If the trigger is delayed, this code will not work.
-            // Use of `SetTimeout` or checking the existence of the parser session in a loop may 
-            // be a safer way.
+            // Use of `SetTimeout` or checking the existence of the parser
+            // session in a loop may be safer.
             return this.parserSessionMap.get(uriString)?.promise;
         }
     }
@@ -929,7 +927,7 @@ mode:
 
                 for (let i = 0; i < 3; i++) {
                     const lineSelectionAttr = node.defaultAxes?.line ?
-                        ` data-line-selection="${node.defaultAxes.line[i]}"`:
+                        ` data-line-selection="${node.defaultAxes.line[i]}"` :
                         '';
                     lines.push(`<span class="x${i} axisSpan">
 ;
