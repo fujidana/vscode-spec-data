@@ -16,10 +16,11 @@ interface Preview {
     enableRightAxis: boolean;
 }
 
-interface ParserSession {
-    promise: Promise<ParserResult>;
-    tokenSource: vscode.CancellationTokenSource | undefined;
-}
+// interface ParserSession {
+//     promise: Promise<ParserResult>;
+//     tokenSource: vscode.CancellationTokenSource | undefined;
+// }
+type ParserSession = ParserResult;
 
 /** Main controller class. */
 export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSymbolProvider, vscode.CustomTextEditorProvider, vscode.WebviewPanelSerializer<State> {
@@ -369,14 +370,16 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
     public provideFoldingRanges(document: vscode.TextDocument, _context: vscode.FoldingContext, token: vscode.CancellationToken): vscode.ProviderResult<vscode.FoldingRange[]> {
         if (token.isCancellationRequested) { return; }
 
-        return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.foldingRanges);
+        return this.parserSessionMap.get(document.uri.toString())?.foldingRanges;
+        // return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.foldingRanges);
     }
 
     // Required implementation of vscode.DocumentSymbolProvider.
     public provideDocumentSymbols(document: vscode.TextDocument, token: vscode.CancellationToken): vscode.ProviderResult<vscode.SymbolInformation[] | vscode.DocumentSymbol[]> {
         if (token.isCancellationRequested) { return; }
 
-        return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.documentSymbols);
+        return this.parserSessionMap.get(document.uri.toString())?.documentSymbols;
+        // return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.documentSymbols);
     }
 
     // Required implementation of vscode.CustomTextEditorProvider.
@@ -385,7 +388,8 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
 
         // It appears that this method is called after `onDidOpenTextDocument`
         // event and thus, the document is already parsed.
-        const parserResult = await this.parserSessionMap.get(document.uri.toString())?.promise;
+        // const parserResult = await this.parserSessionMap.get(document.uri.toString())?.promise;
+        const parserResult = this.parserSessionMap.get(document.uri.toString());
         if (token.isCancellationRequested) { return; }
 
         // Create a new preview with an error message if the file is not parsed successfully.
@@ -479,21 +483,23 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
     private runParserSession(document: vscode.TextDocument): void {
         const uriString = document.uri.toString();
 
-        // Create a new update session.
-        const tokenSource = new vscode.CancellationTokenSource();
-        const promise = new Promise<ParserResult>(resolve => resolve(
-            parseDocument(document, this.diagnosticCollection, tokenSource.token)
-        ));
-        const newSession: ParserSession = { promise, tokenSource };
-        newSession.promise.finally(() => {
-            // Attach a callback that cleans up the cancellation token when update is finished.
-            tokenSource.dispose();
-            newSession.tokenSource = undefined;
-        });
-        // If the previous session exists and it is still running, cancel it.
-        this.parserSessionMap.get(uriString)?.tokenSource?.cancel();
-        // Update the map object with the latest session.
-        this.parserSessionMap.set(uriString, newSession);
+        // // Create a new update session.
+        // const tokenSource = new vscode.CancellationTokenSource();
+        // const promise = new Promise<ParserResult>(resolve => resolve(
+        //     parseDocument(document, this.diagnosticCollection, tokenSource.token)
+        // ));
+        // const newSession: ParserSession = { promise, tokenSource };
+        // newSession.promise.finally(() => {
+        //     // Attach a callback that cleans up the cancellation token when update is finished.
+        //     tokenSource.dispose();
+        //     newSession.tokenSource = undefined;
+        // });
+        // // If the previous session exists and it is still running, cancel it.
+        // this.parserSessionMap.get(uriString)?.tokenSource?.cancel();
+        // // Update the map object with the latest session.
+        // this.parserSessionMap.set(uriString, newSession);
+
+        this.parserSessionMap.set(uriString, parseDocument(document, this.diagnosticCollection));
     }
 
     /**
@@ -558,7 +564,8 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
         const uriString = uri.toString();
 
         if (this.parserSessionMap.has(uriString)) {
-            return this.parserSessionMap.get(uriString)!.promise;
+            // return this.parserSessionMap.get(uriString)!.promise;
+            return this.parserSessionMap.get(uriString);
         } else {
             // console.log('Try to open document without editor:', vscode.workspace.asRelativePath(uri));
             await vscode.workspace.openTextDocument(uri);
@@ -566,7 +573,8 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
 
             // Use of `SetTimeout` or checking the existence of the parser
             // session in a loop may be safer.
-            return this.parserSessionMap.get(uriString)?.promise;
+            // return this.parserSessionMap.get(uriString)?.promise;
+            return this.parserSessionMap.get(uriString);
         }
     }
 
