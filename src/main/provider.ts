@@ -637,7 +637,7 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
                             y2: y2Data,
                             action: messageIn.callback,
                         } satisfies MessageToWebview);
-                    } else if (messageIn.plotType === 'heatmap' && messageIn.dataType === 'serial') {
+                    } else if (messageIn.plotType === 'heatmap' && messageIn.dataType === 'mesh-scan') {
                         // Send back the selected data for heatmap, after reshaping the selected 1D data into a 2D array.
 
                         // if (node.subtype !== 'serial') { return; }
@@ -665,7 +665,7 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
                         preview.panel.webview.postMessage({
                             type: 'updatePlot',
                             plotType: 'heatmap',
-                            dataType: 'matrix',
+                            dataType: 'grid',
                             graphNumber: messageIn.graphNumber,
                             x: {
                                 label: node.headers[0],
@@ -683,7 +683,7 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
                             },
                             action: messageIn.callback,
                         } satisfies MessageToWebview);
-                    } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'matrix') {
+                    } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'grid') {
                         // Send back the original 2D array for a heatmap or contour plot.
                         // X- and Y-scales are not configurable in this format.
 
@@ -692,7 +692,7 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
                         preview.panel.webview.postMessage({
                             type: 'updatePlot',
                             plotType: messageIn.plotType,
-                            dataType: 'matrix',
+                            dataType: 'grid',
                             graphNumber: messageIn.graphNumber,
                             transposed: node.subtype === 'matrix-yx',
                             z: {
@@ -701,13 +701,13 @@ export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSym
                             },
                             action: messageIn.callback,
                         } satisfies MessageToWebview);
-                    } else if (messageIn.plotType === 'contour' && messageIn.dataType === 'serial') {
-                        // Send back a set of 1D arrays of X, Y, and Z for contour plot.
+                    } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'xyz') {
+                        // Send back a set of 1D arrays of X, Y, and Z for a heatmap or contour plot.
                         const { x: xIndex, y: yIndex, z: zIndex } = messageIn.selections;
                         preview.panel.webview.postMessage({
                             type: 'updatePlot',
-                            plotType: 'contour',
-                            dataType: 'serial',
+                            plotType: messageIn.plotType,
+                            dataType: 'xyz',
                             graphNumber: messageIn.graphNumber,
                             x: { label: node.headers[xIndex], array: node.data[xIndex] },
                             y: { label: node.headers[yIndex], array: node.data[yIndex] },
@@ -827,10 +827,10 @@ function updateWebviewContent(preview: Preview, extensionUri: vscode.Uri) {
     const htmlHeader = `<!DOCTYPE html>
 <html lang="en">
 <head data-plot-height="${Number(plotHeight)}" data-source-uri="${preview.uri.toString()}" data-enable-multiple-selection="${Number(preview.enableMultipleSelection)}" data-enable-right-axis="${Number(preview.enableRightAxis)}" data-plot-export-format="${exportFormat}">
-	<meta charset="UTF-8">
+    <meta charset="UTF-8">
     ${metaCspStr}
     <title>spec data Preview</title>
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="${webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'preview', 'plotly-cartesian.min.js'))}" defer></script>
     <script src="${webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'preview', 'previewer.js'))}" defer></script>
 </head>
@@ -893,24 +893,29 @@ Prescan Table
                 modes = [{ label: 'line', value: 'line-xy' }];
                 if (node.parameter?.macro === 'mesh') {
                     modes.push(
-                        { label: 'heatmap', value: 'heatmap-serial' },
-                        { label: 'contour', value: 'contour-serial' },
+                        { label: 'heatmap', value: 'heatmap-mesh-scan' },
+                        // { label: 'heatmap', value: 'heatmap-xyz' },
+                        { label: 'contour', value: 'contour-xyz' },
                     );
                 } else if (node.parameter?.macro === 'fscan' && node.headers.findIndex(header => header === 'Epoch') > 1) {
-                    // Enable 'contour' mode for 'fscan' with multiple motors.
+                    // Enable 'heatmap' and 'contour' modes for 'fscan' with multiple motors.
                     // The number of motors can be inferred from the number of column names before 'Epoch'.
-                    modes.push({ label: 'contour', value: 'contour-serial' });
+                    modes.push(
+                        { label: 'heatmap', value: 'heatmap-xyz' },
+                        { label: 'contour', value: 'contour-xyz' },
+                    );
                 }
             } else { // 'matrix-xy' | 'matrix-yx'
                 modes = [{ label: 'line', value: node.subtype === 'matrix-xy' ? 'line-y' : 'line-xy' }];
                 if (node.data.length > 1 && node.data[0].length > 1) {
                     modes.push(
-                        { label: 'heatmap', value: 'heatmap-matrix' },
-                        { label: 'contour-2D', value: 'contour-matrix' },
+                        { label: 'heatmap-2d', value: 'heatmap-grid' },
+                        { label: 'contour-2d', value: 'contour-grid' },
                     );
                 }
                 if (node.data.length > 2 && node.data[0].length > 1) {
-                    modes.push({ label: 'contour-XYZ', value: 'contour-serial' });
+                    modes.push({ label: 'heatmap-xyz', value: 'heatmap-xyz' });
+                    modes.push({ label: 'contour-xyz', value: 'contour-xyz' });
                 }
             }
 

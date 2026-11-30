@@ -7,7 +7,7 @@
 import type { Template } from 'plotly.js';
 // type Template = any;
 
-export type GraphMode = 'line-xy' | 'line-y' | 'heatmap-serial' | 'heatmap-matrix' | 'contour-serial' | 'contour-matrix';
+export type GraphMode = 'line-xy' | 'line-y' | 'heatmap-mesh-scan' | 'heatmap-grid' | 'heatmap-xyz' | 'contour-grid' | 'contour-xyz' ;
 
 interface TableState {
     hidden: boolean;
@@ -44,9 +44,10 @@ export type MessageToWebview =
     | ScrollPreviewMessage
     | SetTemplateMessage
     | UpdateLinePlotMessage
-    | UpdateHeatmapMessage
-    | UpdateContourPlotSerialMessage
-    | UpdateContourPlotMatrixMessage
+    | UpdateHeatmapGridMessage
+    | UpdateHeatmapXyzMessage
+    | UpdateContourPlotXyzMessage
+    | UpdateContourPlotGridMessage
     | EnableMultipleSelectionMessage
     | EnableRightAxisMessage
     | EnableEditorScrollMessage
@@ -72,9 +73,9 @@ interface BaseUpdatePlotMessage extends BaseMessage {
     graphNumber: number;
     action: 'newPlot' | 'react';
 }
-interface BaseUpdatePlotMatrixMessage extends BaseUpdatePlotMessage {
-    dataType: 'matrix';
+interface BaseUpdatePlotGridMessage extends BaseUpdatePlotMessage {
     plotType: 'heatmap' | 'contour';
+    dataType: 'grid';
     transposed?: boolean;
     x?: {
         label: string;
@@ -89,6 +90,22 @@ interface BaseUpdatePlotMatrixMessage extends BaseUpdatePlotMessage {
     z: {
         label?: string;
         array: (number | null)[][];
+    };
+}
+interface BaseUpdatePlotXyzMessage extends BaseUpdatePlotMessage {
+    plotType: 'heatmap' | 'contour';
+    dataType: 'xyz';
+    x: {
+        label: string;
+        array: (number | null)[];
+    };
+    y: {
+        label: string;
+        array: (number | null)[];
+    };
+    z: {
+        label?: string;
+        array: (number | null)[];
     };
 }
 interface UpdateLinePlotMessage extends BaseUpdatePlotMessage {
@@ -106,26 +123,16 @@ interface UpdateLinePlotMessage extends BaseUpdatePlotMessage {
         array: (number | null)[];
     }[];
 }
-interface UpdateHeatmapMessage extends BaseUpdatePlotMatrixMessage {
+interface UpdateHeatmapGridMessage extends BaseUpdatePlotGridMessage {
     plotType: 'heatmap';
 }
-interface UpdateContourPlotSerialMessage extends BaseUpdatePlotMessage {
-    plotType: 'contour';
-    dataType: 'serial';
-    x: {
-        label: string;
-        array: (number | null)[];
-    };
-    y: {
-        label: string;
-        array: (number | null)[];
-    };
-    z: {
-        label?: string;
-        array: (number | null)[];
-    };
+interface UpdateHeatmapXyzMessage extends BaseUpdatePlotXyzMessage {
+    plotType: 'heatmap';
 }
-interface UpdateContourPlotMatrixMessage extends BaseUpdatePlotMatrixMessage {
+interface UpdateContourPlotXyzMessage extends BaseUpdatePlotXyzMessage {
+    plotType: 'contour';
+}
+interface UpdateContourPlotGridMessage extends BaseUpdatePlotGridMessage {
     plotType: 'contour';
 }
 interface EnableMultipleSelectionMessage extends BaseMessage {
@@ -152,10 +159,11 @@ interface RestoreScrollMessage extends BaseMessage {
 export type MessageFromWebview =
     | ScrollEditorMessage
     | RequestLineDataMessage
-    | RequestHeatmapSerialDataMessage
-    | RequestHeatmapMatrixDataMessage
-    | RequestContourSerialDataMessage
-    | RequestContourMatrixDataMessage
+    | RequestHeatmapMeshScanDataMessage
+    | RequestHeatmapGridDataMessage
+    | RequestHeatmapXyzDataMessage
+    | RequestContourGridDataMessage
+    | RequestContourXyzDataMessage
     | ContentLoadedMessage;
 
 interface ScrollEditorMessage extends BaseMessage {
@@ -176,27 +184,36 @@ interface RequestLineDataMessage extends BaseRequestDataMessage {
         y2: number[];
     };
 }
-interface RequestHeatmapSerialDataMessage extends BaseRequestDataMessage {
+interface RequestHeatmapMeshScanDataMessage extends BaseRequestDataMessage {
     plotType: 'heatmap';
-    dataType: 'serial';
+    dataType: 'mesh-scan';
     selection: number;
 }
-interface RequestHeatmapMatrixDataMessage extends BaseRequestDataMessage {
+interface RequestHeatmapGridDataMessage extends BaseRequestDataMessage {
     plotType: 'heatmap';
-    dataType: 'matrix';
+    dataType: 'grid';
 }
-interface RequestContourSerialDataMessage extends BaseRequestDataMessage {
-    plotType: 'contour';
-    dataType: 'serial';
+interface RequestHeatmapXyzDataMessage extends BaseRequestDataMessage {
+    plotType: 'heatmap';
+    dataType: 'xyz';
     selections: {
         x: number;
         y: number;
         z: number;
     };
 }
-interface RequestContourMatrixDataMessage extends BaseRequestDataMessage {
+interface RequestContourGridDataMessage extends BaseRequestDataMessage {
     plotType: 'contour';
-    dataType: 'matrix';
+    dataType: 'grid';
+}
+interface RequestContourXyzDataMessage extends BaseRequestDataMessage {
+    plotType: 'contour';
+    dataType: 'xyz';
+    selections: {
+        x: number;
+        y: number;
+        z: number;
+    };
 }
 interface ContentLoadedMessage extends BaseMessage {
     type: 'contentLoaded';

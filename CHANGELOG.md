@@ -6,6 +6,8 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
 
 ## [Unreleased]
 
+- Support XYZ data (i.e., three-column data) in CSV files for heatmaps.
+
 ## [2.6.1] -- 2026-11-18
 
 ### Changed

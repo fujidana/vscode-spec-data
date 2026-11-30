@@ -85,15 +85,16 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
     if (graphState.mode === 'line-y' || graphState.mode === 'line-xy') {
         if (state.enableMultipleSelection === true) {
             [...dataSelects].forEach((select, j) => {
-                // Set 'size' attributes for all axes, which makes the dropdown lists become list boxes.
+                // Set 'size' attributes for all axes, which turns the dropdown lists into list boxes.
                 select.size = Math.min(4, select.options.length);
 
-                if (j === 1 || j === 2) { // y1- or y2-axis
-                    // Set 'multiple' attributes and hide '[none]' option for y1- and y2-axis.
-                    // Unselect all options if '[none]' was previously selected.
+                if (j === 1 || j === 2) {
+                    // For y1- and y2-axis, set 'multiple' attributes and
+                    // unselect all options if '[none]' was previously selected.
+                    // For y2-axis, hide the '[none]' option.
                     const noneOption = select.options[select.options.length - 1];
                     select.multiple = true;
-                    if (j === 2) { // y2-axis
+                    if (j === 2) {
                         noneOption.hidden = true;
                     }
                     if (updateSelection && noneOption.selected) {
@@ -106,12 +107,15 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
                 }
             });
         } else {
-            // Clear 'size' attributes for all axes, which makes the list boxes become dropdown lists.
             [...dataSelects].forEach((select, j) => {
+                // Clear 'size' attributes for all axes, which turns the list boxes into dropdown lists.
                 select.size = 0;
                 // select.removeAttribute('size');
 
-                if (j === 1 || j === 2) { // y1- or y2-axis
+                if (j === 1 || j === 2) {
+                    // For y1- and y2-axis, unset 'multiple' attributes and
+                    // select the '[none]' option if no option was previously selected.
+                    // For y2-axis, show the '[none]' option.
                     const noneOption = select.options[select.options.length - 1];
                     if (updateSelection && select.selectedIndex === -1) {
                         noneOption.selected = true;
@@ -119,7 +123,7 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
                     select.multiple = false;
                     // select.removeAttribute('multiple');
 
-                    if (j === 2) { // y2-axis
+                    if (j === 2) {
                         noneOption.hidden = false;
                     }
                 }
@@ -128,9 +132,9 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
                 }
             });
         }
-    } else if (graphState.mode === 'heatmap-serial' || graphState.mode === 'heatmap-matrix' || graphState.mode === 'contour-serial' || graphState.mode === 'contour-matrix') {
-        // Multiple selection is not allowed for heatmap and contour plots.
+    } else if (graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-grid' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-grid' || graphState.mode === 'contour-xyz') {
         [...dataSelects].forEach((select, j) => {
+            // Multiple selection is not allowed for heatmap and contour plots.
             select.size = 0;
             select.multiple = false;
             if (updateSelection) {
@@ -201,9 +205,9 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
                 graphState.selections[j] = dataSelects[j].selectedIndex;
             }
         }
-    } else if (graphState.mode === 'heatmap-serial' || graphState.mode === 'heatmap-matrix' || graphState.mode === 'contour-serial' || graphState.mode === 'contour-matrix') {
-        const hideXYAxes = graphState.mode !== 'contour-serial'; // graphState.mode === 'heatmap-serial' || graphState.mode === 'heatmap-matrix' || graphState.mode === 'contour-matrix';
-        const hideZAxis = graphState.mode === 'heatmap-matrix' || graphState.mode === 'contour-matrix';
+    } else if (graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-xyz' || graphState.mode === 'contour-grid') {
+        const hideXYAxes = graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
+        const hideZAxis = graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
 
         const hideAxes = [hideXYAxes, hideXYAxes, hideZAxis];
         const axisNames = ['x', 'y', 'z'];
@@ -253,28 +257,28 @@ const updatePlotContent = function (index: number, scanDataDiv: HTMLDivElement, 
                 },
                 callback,
             } satisfies MessageFromWebview);
-        } else if (graphState.mode === 'heatmap-serial') {
+        } else if (graphState.mode === 'heatmap-mesh-scan') {
             vscode.postMessage({
                 type: 'requestData',
                 plotType: 'heatmap',
-                dataType: 'serial',
+                dataType: 'mesh-scan',
                 graphNumber: index,
                 selection: convertToNumberIfNeeded(graphState.selections[2]), // z-axis selection
                 callback,
             } satisfies MessageFromWebview);
-        } else if (graphState.mode === 'heatmap-matrix' || graphState.mode === 'contour-matrix') {
+        } else if (graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid') {
             vscode.postMessage({
                 type: 'requestData',
-                plotType: graphState.mode === 'heatmap-matrix' ? 'heatmap' : 'contour',
-                dataType: 'matrix',
+                plotType: graphState.mode === 'heatmap-grid' ? 'heatmap' : 'contour',
+                dataType: 'grid',
                 graphNumber: index,
                 callback,
             } satisfies MessageFromWebview);
-        } else if (graphState.mode === 'contour-serial') {
+        } else if (graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-xyz') {
             vscode.postMessage({
                 type: 'requestData',
-                plotType: 'contour',
-                dataType: 'serial',
+                plotType: graphState.mode === 'heatmap-xyz' ? 'heatmap' : 'contour',
+                dataType: 'xyz',
                 graphNumber: index,
                 selections: {
                     x: convertToNumberIfNeeded(graphState.selections[0]),
@@ -527,10 +531,9 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
                 overlaying: 'y',
                 side: 'right'
             };
-        } else if (messageIn.plotType === 'heatmap' || (messageIn.plotType === 'contour' && messageIn.dataType === 'matrix')) {
+        } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'grid') {
             // Draw a heatmap or contour plot from the provided 2D array.
-            // if (graphState.mode !== 'heatmap-serial' && graphState.mode !== 'heatmap-matrix') { return; }
-
+            // if (graphState.mode !== 'heatmap-xyz' && graphState.mode !== 'heatmap-grid') { return; }
             data.push({
                 x0: messageIn.x ? messageIn.x.start : 0,
                 dx: messageIn.x ? messageIn.x.delta : 1,
@@ -540,12 +543,12 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
                 transpose: messageIn.transposed,
                 name: messageIn.z.label,
                 colorbar: { title: { text: messageIn.z.label, side: 'right' } },
-                type: messageIn.plotType, // 'heatmap' or 'contour'
+                type: messageIn.plotType,
             }); // } satisfies Partial<Plotly.PlotData>);
             layout.xaxis = { title: { text: messageIn.x ? messageIn.x.label : 'point' } };
             layout.yaxis = { title: { text: messageIn.y ? messageIn.y.label : 'point' } };
             // layout.title = { text: messageIn.z.label };
-        } else if (messageIn.plotType === 'contour' && messageIn.dataType === 'serial') {
+        } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'xyz') {
             // Draw a contour plot from the provided 1D arrays.
             data.push({
                 x: messageIn.x.array,
@@ -553,7 +556,7 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
                 z: messageIn.z.array,
                 name: messageIn.z.label,
                 colorbar: { title: { text: messageIn.z.label, side: 'right' } },
-                type: 'contour',
+                type: messageIn.plotType,
             }); // } satisfies Partial<Plotly.PlotData>);
             layout.xaxis = { title: { text: messageIn.x.label } };
             layout.yaxis = { title: { text: messageIn.y.label } };
