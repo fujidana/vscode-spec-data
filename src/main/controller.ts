@@ -23,7 +23,7 @@ interface Preview {
 type ParserSession = ParserResult;
 
 /** Main controller class. */
-export class Provider implements vscode.FoldingRangeProvider, vscode.DocumentSymbolProvider, vscode.CustomTextEditorProvider, vscode.WebviewPanelSerializer<State> {
+export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentSymbolProvider, vscode.CustomTextEditorProvider, vscode.WebviewPanelSerializer<State> {
     private readonly extensionUri;
     private readonly subscriptions;
     private readonly previews: Preview[] = [];
