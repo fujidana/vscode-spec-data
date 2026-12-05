@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import { Provider } from './provider';
+import { Controller } from './controller';
 
 export function activate(context: vscode.ExtensionContext): void {
-	new Provider(context);
+	new Controller(context);
 }
 
 export function deactivate(): void {
