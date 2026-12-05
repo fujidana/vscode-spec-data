@@ -123,7 +123,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         /** Callback function for refreshing previews ('spec-data.preview.refresh'). */
         const refreshPreviewCallback = (...args: unknown[]) => {
-            const preview = this.findSelectedPreview(args);
+            const preview = this.findSelectedPreview(...args);
             if (preview) {
                 this.reloadPreview(preview, preview.uri, true);
             } else {
@@ -133,7 +133,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         /** Callback function for toggling multiple selection ('spec-data.preview.toggleMultipleSelection'). */
         const toggleMultipleSelectionCallback = (...args: unknown[]) => {
-            const preview = this.findSelectedPreview(args);
+            const preview = this.findSelectedPreview(...args);
             if (preview) {
                 const flag = !preview.enableMultipleSelection;
                 preview.enableMultipleSelection = flag;
@@ -148,7 +148,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         /** Callback function for toggling the right axis ('spec-data.preview.toggleRightAxis'). */
         const toggleRightAxisCallback = (...args: unknown[]) => {
-            const preview = this.findSelectedPreview(args);
+            const preview = this.findSelectedPreview(...args);
             if (preview) {
                 const flag = !preview.enableRightAxis;
                 preview.enableRightAxis = flag;
@@ -175,6 +175,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
 
             const filePath = preview.uri.path;
+            const fileBasename = filePath.substring(filePath.lastIndexOf('/') + 1);
             if (preview.mode === 'live') {
                 // If the active view is a live preview, lock the view to the file.
                 preview.mode = 'locked';
@@ -182,7 +183,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                     type: 'setMode',
                     mode: 'locked',
                 } satisfies MessageToWebview);
-                preview.panel.title = vscode.l10n.t('[Preview] {0}', filePath.substring(filePath.lastIndexOf('/') + 1));
+                preview.panel.title = vscode.l10n.t('[Preview] {0}', fileBasename);
             } else {
                 // If the active view is not a live preview,
                 // 1. close the previous live view if it exists, and then
@@ -194,11 +195,11 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                     type: 'setMode',
                     mode: 'live',
                 } satisfies MessageToWebview);
-                preview.panel.title = vscode.l10n.t('Preview {0}', filePath.substring(filePath.lastIndexOf('/') + 1));
+                preview.panel.title = vscode.l10n.t('Preview {0}', fileBasename);
             }
         };
 
-        /** Event listener for when a text document is opened. Also fired when the language ID is manually changed. */
+        /** Event handler triggered when a text document is opened. Also fired when the language ID is manually changed. */
         const textDocumentDidOpenListener = (document: vscode.TextDocument) => {
             // console.log('Document opened: ', vscode.workspace.asRelativePath(document.uri));
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
@@ -206,7 +207,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event listener for when a text document is changed.  */
+        /** Event handler triggered when a text document is changed.  */
         const textDocumentDidChangeListener = (event: vscode.TextDocumentChangeEvent) => {
             // console.log('Document changed: ', vscode.workspace.asRelativePath(event.document.uri));
             const document = event.document;
@@ -215,7 +216,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event listener for when a text document is closed. Also fired when the language ID is manually changed. */
+        /** Event handler triggered when a text document is closed. Also fired when the language ID is manually changed. */
         const textDocumentDidCloseListener = (document: vscode.TextDocument) => {
             // console.log('Document closed: ', vscode.workspace.asRelativePath(document.uri));
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
@@ -224,18 +225,15 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event listener for when the active text editor changes. */
+        /** Event handler triggered when the active text editor changes. */
         const activeTextEditorChangeListener = (editor: vscode.TextEditor | undefined) => {
             // console.log('Active text editor changed: ', editor?.document.uri ? vscode.workspace.asRelativePath(editor.document.uri) : undefined);
-            if (editor) {
-                const document = editor.document;
-                if (vscode.languages.match(DOCUMENT_SELECTOR, document) && this.livePreview) {
-                    this.reloadPreview(this.livePreview, document.uri, false);
-                }
+            if (editor && this.livePreview && vscode.languages.match(DOCUMENT_SELECTOR, editor.document)) {
+                this.reloadPreview(this.livePreview, editor.document.uri, false);
             }
         };
 
-        /** Event listener for when the visible ranges of a text editor change. */
+        /** Event handler triggered when the visible ranges of a text editor change. */
         const textEditorVisibleRangesChangeListener = (event: vscode.TextEditorVisibleRangesChangeEvent) => {
             const now = Date.now();
             const document = event.textEditor.document;
@@ -243,8 +241,10 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 // Refrain from sending 'scrollPreview' message soon ( < 1.5 sec) after receiving 'scrollEditor' message.
 
                 const line = event.visibleRanges[0].start.line;
-                const previews = this.previews.filter(preview => preview.uri.toString() === document.uri.toString());
-                for (const preview of previews) {
+                for (const preview of this.previews) {
+                    // Skip if the scrolled editor is not the preview source.
+                    if (preview.uri.toString() !== document.uri.toString()) { continue; }
+
                     // Find the first node that includes the top visible line in the editor.
                     // Note that not all nodes are expressed as HTML elements in the webview.
                     const node = preview.nodes?.find(node => {
@@ -305,7 +305,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 // If the color theme kind is changed, query to change the plot template.
                 for (const preview of this.previews) {
                     // According to the webview reference manual, the messages are
-                    // only delivered if the webview is live (either visible or in 
+                    // only delivered if the webview is live (either visible or in
                     // the background with `retainContextWhenHidden`).
                     // However, it seems invisible webviews also handle the following messages.
                     const scope = { languageId: preview.language, uri: preview.uri };
@@ -424,19 +424,23 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         if (!state || state.mode === undefined) {
             const message = vscode.l10n.t('Failed to restore the preview content because the previous state is not recorded. This tab will be closed.');
             return vscode.window.showErrorMessage(message, 'OK').then(() => panel.dispose());
-        }
-
-        // When a preview tab carried over form the previous session is hidden
-        // behind another tab, deserialization is deferred until the tab is focused.
-        // During that time, another live preview can be created. In such cases,
-        // the deserialized preview will be closed to avoid having multiple live previews.
-        if (state.mode === 'live' && this.livePreview) {
+        } else if (state.mode === 'live' && this.livePreview) {
+            // When a preview tab carried over form the previous session is
+            // hidden behind another tab, deserialization is deferred until the
+            // tab is focused. During that time, another live preview can be
+            // created. In such cases, the deserialized preview will be closed
+            // to avoid having multiple live previews.
             const message = vscode.l10n.t('Another preview tab already exists. This tab will be closed.');
             return vscode.window.showWarningMessage(message, 'OK').then(() => panel.dispose());
         }
 
-        const uri = vscode.Uri.parse(state.sourceUri);
-        const parserResult = await this.parseDataOfFileUri(uri);
+        // Open the document without showing it in the editor. This triggers
+        // the `onDidOpenTextDocument` event and thus, a parser session is
+        // created.
+        const uri = vscode.Uri.parse(state.sourceUri, true);
+        const document = await vscode.workspace.openTextDocument(uri);
+        const parserResult = this.parserSessionMap.get(uri.toString());
+
         if (parserResult?.nodes === undefined) {
             const message = vscode.l10n.t('Failed to parse file: "{0}". This tab will be closed.', vscode.workspace.asRelativePath(uri));
             return vscode.window.showErrorMessage(message, 'OK').then(() => panel.dispose());
@@ -460,7 +464,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
      * @param args Arguments passed to a command handler.
      * @returns Preview object or `undefined` if the preview cannot be guessed.
      */
-    private findSelectedPreview(args: unknown[]): Preview | undefined {
+    private findSelectedPreview(...args: unknown[]): Preview | undefined {
         // The arguments passed to command handlers can be a type of [Uri, { groupID: number }].
         // When the command is called from the custom editor, the URI points to the source URI
         // and thus the correct preview is found.
@@ -511,8 +515,14 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
      * @returns Preview object or `undefined` if failed to parse the file.
      */
     private async showPreview(uri: vscode.Uri, mode: 'live' | 'locked', showToSide: boolean) {
-        const livePreview = this.livePreview;
-        if (mode === 'live' && livePreview) {
+        // Open the document without showing it in the editor. This triggers
+        // the `onDidOpenTextDocument` event and thus, a parser session is
+        // created.
+        const document = await vscode.workspace.openTextDocument(uri);
+        const parserResult = this.parserSessionMap.get(uri.toString());
+
+        if (mode === 'live' && this.livePreview) {
+            const livePreview = this.livePreview;
             // Update the content of the existing panel.
             // If the URI is not changed,, the content won't be updated.
             await this.reloadPreview(livePreview, uri, false);
@@ -520,7 +530,6 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             return livePreview;
         } else {
             // Else create a new webview panel.
-            const parserResult = await this.parseDataOfFileUri(uri);
             if (parserResult?.nodes === undefined) {
                 const message = vscode.l10n.t('Failed to parse file: "{0}"', vscode.workspace.asRelativePath(uri));
                 vscode.window.showErrorMessage(message);
@@ -548,33 +557,6 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 vscode.commands.executeCommand('workbench.action.lockEditorGroup');
             }
             return this.postCreatePreview(preview);
-        }
-    }
-
-    /**
-     * Parse the data of a file identified by its URI.
-     * If the document is already opened and the parser session exists, just
-     * return the existing session. Otherwise, open the document to trigger the
-     * `onDidOpenTextDocument` event and then, return a parser session created
-     * by the event listener.
-     * @param uri URI of the file to be parsed.
-     * @returns 
-     */
-    private async parseDataOfFileUri(uri: vscode.Uri): Promise<ParserResult> {
-        const uriString = uri.toString();
-
-        if (this.parserSessionMap.has(uriString)) {
-            // return this.parserSessionMap.get(uriString)!.promise;
-            return this.parserSessionMap.get(uriString);
-        } else {
-            // console.log('Try to open document without editor:', vscode.workspace.asRelativePath(uri));
-            await vscode.workspace.openTextDocument(uri);
-            // console.log('Try to use parser session for document without editor:', vscode.workspace.asRelativePath(uri));
-
-            // Use of `SetTimeout` or checking the existence of the parser
-            // session in a loop may be safer.
-            // return this.parserSessionMap.get(uriString)?.promise;
-            return this.parserSessionMap.get(uriString);
         }
     }
 
@@ -717,7 +699,8 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                     }
                 }
             } else if (messageIn.type === 'contentLoaded') {
-                // This will be called not only when the webview is created but also when it is revealed after it is hidden.
+                // This will be called not only when the webview is created but
+                // also when it is revealed after it is hidden.
                 const scope = { languageId: preview.language, uri: preview.uri };
                 const config = vscode.workspace.getConfiguration('spec-data.preview', scope);
 
@@ -756,7 +739,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
     /**
      * Reuse the panel in `preview` and update a content from source if the URI is changed.
      * @param preview Preview object
-     * @param source URI or document.
+     * @param uri URI object
      * @param forcesReload Flag whether the preview should be reloaded regardless of the source URI.
      * @returns Preview object if successfully reloaded, else `undefined`.
      */
@@ -765,8 +748,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         if (!forcesReload && preview.uri.toString() === uri.toString()) {
             return preview;
         }
-
-        const parserResult = await this.parseDataOfFileUri(uri);
+        const parserResult = this.parserSessionMap.get(uri.toString());
         if (parserResult?.nodes === undefined) {
             const message = vscode.l10n.t('Failed to parse file: "{0}"', vscode.workspace.asRelativePath(uri));
             vscode.window.showErrorMessage(message);
@@ -784,17 +766,19 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 function updateWebviewContent(preview: Preview, extensionUri: vscode.Uri) {
     const webview = preview.panel.webview;
     const filePath = preview.uri.path;
+    const fileBasename = filePath.substring(filePath.lastIndexOf('/') + 1);
 
     if (preview.mode === 'live') {
-        preview.panel.title = vscode.l10n.t('Preview {0}', filePath.substring(filePath.lastIndexOf('/') + 1));
+        preview.panel.title = vscode.l10n.t('Preview {0}', fileBasename);
     } else if (preview.mode === 'locked') {
-        preview.panel.title = vscode.l10n.t('[Preview] {0}', filePath.substring(filePath.lastIndexOf('/') + 1));
+        preview.panel.title = vscode.l10n.t('[Preview] {0}', fileBasename);
     }
 
     const nameLists: { [name: string]: string[] } = {};
     const mnemonicLists: { [name: string]: string[] } = {};
 
-    const config = vscode.workspace.getConfiguration('spec-data.preview', { languageId: preview.language, uri: preview.uri });
+    const scope = { languageId: preview.language, uri: preview.uri };
+    const config = vscode.workspace.getConfiguration('spec-data.preview', scope);
     const hideTable = config.get<boolean>('table.hide', true);
     const columnsPerRow = config.get<number>('table.columnsPerRow', 8);
     const maximumPlots = config.get<number>('plot.maximumNumberOfPlots', 25);

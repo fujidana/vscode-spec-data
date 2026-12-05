@@ -1,7 +1,7 @@
 /**
  * Script that communicates with the extension's main process and controls
- * Plotly to draw graphs. It is loaded through a <script> tag and executed
- * in the webview context.
+ * Plotly to draw graphs. It is loaded through a <script> tag and executed in
+ * the webview context.
  */
 
 import type { MessageFromWebview, MessageToWebview, State, GraphState } from '../types';
@@ -55,7 +55,8 @@ if (state === undefined) {
 }
 
 /**
- * The base name of the source file without the extension, used for graph export.
+ * The base name of the source file without the extension, used for graph
+ * export.
  * `state.sourceUri` must be a URI string validly encoded and not containing
  * any query string or fragment.
  */
@@ -70,10 +71,11 @@ let timer1: Timer | undefined;
 let timer2: Timer | undefined;
 
 /**
- * Called when the preview content is loaded or `enableMultipleSelection` message is received.
- * This updates the `multiple` attribute of data selection dropdowns according to the state.
- * Note that the `mode` property of the graph state (not the value of the
- * corresponding HTML element) is also referred.
+ * Called when the preview content is loaded or `enableMultipleSelection`
+ * message is received.
+ * This updates the `multiple` attribute of data selection dropdowns according
+ * to the state. Note that the `mode` property of the graph state (not the
+ * value of the corresponding HTML element) is also referred.
  */
 const updateForEnableMultipleSelection = function (index: number, scanDataDiv: HTMLDivElement, updateSelection: boolean) {
     const dataSelects = scanDataDiv.getElementsByClassName('dataSelect') as HTMLCollectionOf<HTMLSelectElement>;
@@ -297,7 +299,11 @@ const updatePlotContent = function (index: number, scanDataDiv: HTMLDivElement, 
  */
 const showValueListInputChangeHandler = function (event: Event) {
     let matches: RegExpMatchArray | null;
-    if (event.target && event.target instanceof HTMLInputElement && (matches = event.target.id.match(/^showValueListInput(\d+)$/)) !== null) {
+    if (
+        event.target &&
+        event.target instanceof HTMLInputElement &&
+        (matches = event.target.id.match(/^showValueListInput(\d+)$/)) !== null
+    ) {
         const showValueListInput = event.target;
         const i = parseInt(matches[1]);
         const valueListTable = document.getElementById(`valueListTable${i}`) as HTMLTableElement | null;
@@ -319,7 +325,11 @@ const showValueListInputChangeHandler = function (event: Event) {
  */
 const showPlotInputChangeHandler = function (event: Event) {
     let matches: RegExpMatchArray | null;
-    if (event.target && event.target instanceof HTMLInputElement && (matches = event.target.id.match(/^showPlotInput(\d+)$/)) !== null) {
+    if (
+        event.target &&
+        event.target instanceof HTMLInputElement &&
+        (matches = event.target.id.match(/^showPlotInput(\d+)$/)) !== null
+    ) {
         const showPlotInput = event.target;
         const i = parseInt(matches[1]);
 
@@ -351,7 +361,11 @@ const showPlotInputChangeHandler = function (event: Event) {
  */
 const modeSelectChangeHandler = function (event: Event) {
     let matches: RegExpMatchArray | null;
-    if (event.target && event.target instanceof HTMLSelectElement && (matches = event.target.id.match(/^modeSelect(\d+)$/)) !== null) {
+    if (
+        event.target &&
+        event.target instanceof HTMLSelectElement &&
+        (matches = event.target.id.match(/^modeSelect(\d+)$/)) !== null
+    ) {
         const modeSelect = event.target;
         const i = parseInt(matches[1]);
         const scanDataDiv = document.getElementById(`scanDataDiv${i}`) as HTMLDivElement | null;
@@ -377,7 +391,11 @@ const modeSelectChangeHandler = function (event: Event) {
  */
 const axisDataSelectChangeHandler = function (event: Event) {
     let matches: RegExpMatchArray | null;
-    if (event.target && event.target instanceof HTMLSelectElement && (matches = event.target.id.match(/^x(\d+)DataSelect(\d+)$/)) !== null) {
+    if (
+        event.target &&
+        event.target instanceof HTMLSelectElement &&
+        (matches = event.target.id.match(/^x(\d+)DataSelect(\d+)$/)) !== null
+    ) {
         const modeSelect = event.target;
         const i = parseInt(matches[2]);
         const j = parseInt(matches[1]);
@@ -403,7 +421,11 @@ const axisDataSelectChangeHandler = function (event: Event) {
  */
 const logInputChangeHandler = function (event: Event) {
     let matches: RegExpMatchArray | null;
-    if (event.target && event.target instanceof HTMLInputElement && (matches = event.target.id.match(/^x(\d+)LogInput(\d+)$/)) !== null) {
+    if (
+        event.target &&
+        event.target instanceof HTMLInputElement &&
+        (matches = event.target.id.match(/^x(\d+)LogInput(\d+)$/)) !== null
+    ) {
         const logInput = event.target;
         const i = parseInt(matches[2]);
         const j = parseInt(matches[1]);
@@ -471,7 +493,10 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
     } else if (messageIn.type === 'scrollPreview') {
         // Scroll the preview to the element with the given id.
         let element: HTMLElement | null;
-        if (event.timeStamp - lastScrollEditorTimeStamp > 1500 && (element = document.getElementById(messageIn.elementId)) !== null) {
+        if (
+            event.timeStamp - lastScrollEditorTimeStamp > 1500 &&
+            (element = document.getElementById(messageIn.elementId)) !== null
+        ) {
             // Ignore 'scrollPreview' message soon (< 1.5 sec) after sending 'scrollEditor' message.
             element.scrollIntoView({ block: 'start' });
             lastScrollPreviewTimeStamp = event.timeStamp;
@@ -593,7 +618,8 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
         state.enableMultipleSelection = messageIn.flag;
         vscode.setState(state);
 
-        // Update the visibility and attributes of related input elements according to the state.
+        // Update the visibility and attributes of related input elements
+        // according to the state.
         const scanDataDivs = document.body.getElementsByClassName('scanData') as HTMLCollectionOf<HTMLDivElement>;
         for (let i = 0; i < scanDataDivs.length; i++) {
             updateForEnableMultipleSelection(i, scanDataDivs[i], true);
@@ -604,7 +630,8 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
         state.enableRightAxis = messageIn.flag;
         vscode.setState(state);
 
-        // Update the visibility and attributes of related input elements according to the flag.
+        // Update the visibility and attributes of related input elements
+        // according to the flag.
         const scanDataDivs = document.body.getElementsByClassName('scanData') as HTMLCollectionOf<HTMLDivElement>;
         for (let i = 0; i < scanDataDivs.length; i++) {
             const x2Spans = scanDataDivs[i].getElementsByClassName('x2 axisSpan') as HTMLCollectionOf<HTMLSpanElement>;
@@ -649,7 +676,8 @@ window.addEventListener('DOMContentLoaded', _event => {
     // Set up value list elements (i.e., motor-position table).
     const valueListDivs = document.body.getElementsByClassName('valueListDiv') as HTMLCollectionOf<HTMLDivElement>;
 
-    // If there are more table states than the number of tables in the HTML, remove the extra states.
+    // If there are more table states than the number of tables in the HTML,
+    // remove the extra states.
     if (state.tableStates.length > valueListDivs.length) {
         state.tableStates.length = valueListDivs.length;
     }
@@ -670,8 +698,9 @@ window.addEventListener('DOMContentLoaded', _event => {
         showValueListInput.id = `showValueListInput${i}`;
         valueListTable.id = `valueListTable${i}`;
 
-        // If the state is fresh, create a new state according to the initial visibility of the tables.
-        // Otherwise, set the visibility of HTML elements according to the state.
+        // If the state is fresh, create a new state according to the initial
+        // visibility of the tables. Otherwise, set the visibility of HTML
+        // elements according to the state.
         if (state.tableStates.length <= i) {
             state.tableStates.push({ hidden: !showValueListInput.checked });
         } else {
@@ -687,7 +716,8 @@ window.addEventListener('DOMContentLoaded', _event => {
     // Configure graph elements.
     const scanDataDivs = document.body.getElementsByClassName('scanDataDiv') as HTMLCollectionOf<HTMLDivElement>;
 
-    // If there are more graph states than the number of scan data divs in the HTML, remove the extra states.
+    // If there are more graph states than the number of scan data divs in the
+    // HTML, remove the extra states.
     if (state.graphStates.length > scanDataDivs.length) {
         state.graphStates.length = scanDataDivs.length;
     }
@@ -716,8 +746,9 @@ window.addEventListener('DOMContentLoaded', _event => {
             logInputs[j].id = `x${j}LogInput${i}`;
         }
 
-        // If the state is fresh, set the state according to the static HTML content.
-        // Otherwise, set the attributes of HTML elements according to the state.
+        // If the state is fresh, set the state according to the static HTML
+        // content. Otherwise, set the attributes of HTML elements according to
+        // the state.
         let graphState: GraphState;
         if (isGraphStateFresh) {
             graphState = {
@@ -729,25 +760,30 @@ window.addEventListener('DOMContentLoaded', _event => {
             state.graphStates.push(graphState);
         } else {
             // Restore the state of the graph according to the stored state.
-            // Axes-related attributes (selections and log scale) are restored later.
+            // Axes-related attributes (selections and log scale) are restored
+            // later.
             graphState = state.graphStates[i];
             modeSelects[0].value = graphState.mode;
             showPlotInputs[0].checked = !graphState.hidden;
         }
 
-        // Update the visibility and attributes of related input elements according to the visibility of the plot.
+        // Update the visibility and attributes of related input elements
+        // according to the visibility of the plot.
         updateForShowPlotInput(i, scanDataDiv);
 
-        // Update the visibility and attributes of related input elements according to the current mode.
+        // Update the visibility and attributes of related input elements
+        // according to the current mode.
         // This also reflects the state of 'enableRightAxis'.
         // If the state is fresh, the initial selections are set here.
         updateForModeSelect(i, scanDataDiv, isGraphStateFresh);
 
-        // Update the multiple' attribute of data selection dropdowns according to the state.
+        // Update the multiple' attribute of data selection dropdowns according
+        // to the state.
         updateForEnableMultipleSelection(i, scanDataDiv, false);
 
         if (!isGraphStateFresh) {
-            // Restore 'selections' attributes here because 'multiple' attributes must be set beforehand.
+            // Restore 'selections' attributes here because 'multiple'
+            // attributes must be set beforehand.
             for (let j = 0; j < dataSelects.length; j++) {
                 const selection = graphState.selections[j];
                 if (Array.isArray(selection)) {
@@ -778,7 +814,7 @@ window.addEventListener('DOMContentLoaded', _event => {
 
 // It is enough to store scroll position only when the page is being closed.
 // However, Safari does not support 'scrollend' or `beforeunload` event.
-// Considering the case that Visual Studio Code for the Web is used on Safari, 
+// Considering the case that Visual Studio Code for the Web is used on Safari,
 // the scroll position is also stored in "scroll" event.
 window.addEventListener('scrollend', _event => {
     state.scrollPosition = [window.scrollX, window.scrollY];
@@ -805,13 +841,19 @@ window.addEventListener('scroll', event => {
     }
     timer2 = setTimeout(() => {
         // Send 'scrollEditor' command.
-        // Currently the preview controller always sends message whether the setting for scroll synchronization is on or off
-        // and the main controller determines whether the editor is scrolled or not.
+        // Currently the preview controller always sends message whether the
+        // setting for scroll synchronization is on or off and the main 
+        // controller determines whether the editor is scrolled or not.
         if (event.timeStamp - lastScrollPreviewTimeStamp > 1500) {
-            // Refrain from sending 'scrollEditor' message soon ( < 1.5 sec) after receiving 'scrollPreview' message.
+            // Refrain from sending 'scrollEditor' message soon ( < 1.5 sec) 
+            // after receiving 'scrollPreview' message.
             let matches: RegExpMatchArray | null;
             for (const element of document.body.childNodes) {
-                if (element instanceof HTMLElement && element.getBoundingClientRect().y >= 0 && (matches = element.id.match(idPattern)) !== null) {
+                if (
+                    element instanceof HTMLElement &&
+                    element.getBoundingClientRect().y >= 0 &&
+                    (matches = element.id.match(idPattern)) !== null
+                ) {
                     // console.log(element.id, element.tagName, ...element.classList);
                     vscode.postMessage({
                         type: 'scrollEditor',
