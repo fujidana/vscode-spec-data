@@ -577,13 +577,13 @@
 				"spec-data.preview.plot.enableMultipleSelection": {
 					"type": "boolean",
 					"default": false,
-					"scope": "window",
+					"scope": "language-overridable",
 					"description": "%configuration.spec-data.preview.plot.enableMultipleSelection.description%"
 				},
 				"spec-data.preview.plot.enableRightAxis": {
 					"type": "boolean",
 					"default": false,
-					"scope": "window",
+					"scope": "language-overridable",
 					"description": "%configuration.spec-data.preview.plot.enableRightAxis.description%"
 				},
 				"spec-data.preview.table.hide": {

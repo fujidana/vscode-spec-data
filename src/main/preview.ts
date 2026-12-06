@@ -108,9 +108,10 @@ export class Preview {
             this.enableMultipleSelection = previewOption.enableMultipleSelection;
             this.enableRightAxis = previewOption.enableRightAxis;
         } else {
-            const config = vscode.workspace.getConfiguration('spec-data.preview');
-            this.enableMultipleSelection = config.get<boolean>('plot.enableMultipleSelection', false);
-            this.enableRightAxis = config.get<boolean>('plot.enableRightAxis', false);
+            const scope = this.configurationScope;
+            const config = vscode.workspace.getConfiguration('spec-data.preview.plot', scope);
+            this.enableMultipleSelection = config.get<boolean>('enableMultipleSelection', false);
+            this.enableRightAxis = config.get<boolean>('enableRightAxis', false);
         }
 
         container.push(this);
