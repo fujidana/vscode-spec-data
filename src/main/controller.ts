@@ -105,7 +105,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         /** Callback function for refreshing previews ('spec-data.preview.refresh'). */
         const refreshPreviewCallback = (...args: unknown[]) => {
-            const preview = this.findSelectedPreview(...args);
+            const preview = this.activePreview;
             if (preview) {
                 const parserResult = this.parserSessionMap.get(preview.uri.toString());
                 preview.reloadContent(preview.uri, parserResult, true);
@@ -116,7 +116,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         /** Callback function for toggling multiple selection ('spec-data.preview.toggleMultipleSelection'). */
         const toggleMultipleSelectionCallback = (...args: unknown[]) => {
-            const preview = this.findSelectedPreview(...args);
+            const preview = this.activePreview;
             if (preview) {
                 const flag = !preview.enableMultipleSelection;
                 preview.enableMultipleSelection = flag;
@@ -131,7 +131,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         /** Callback function for toggling the right axis ('spec-data.preview.toggleRightAxis'). */
         const toggleRightAxisCallback = (...args: unknown[]) => {
-            const preview = this.findSelectedPreview(...args);
+            const preview = this.activePreview;
             if (preview) {
                 const flag = !preview.enableRightAxis;
                 preview.enableRightAxis = flag;
@@ -419,31 +419,6 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         new Preview(panel, this.previews, mode, uri, parserResult, { enableMultipleSelection, enableRightAxis });
         return;
-    }
-
-    /**
-     * Find the selected preview based on the arguments passed to command handlers.
-     * The method returns a wrong preview when:
-     * - the command is called from a preview panel (not a custom editor) and
-     * - multiple view columns are used and
-     * - select an UI component (button or menu item) of a inactive panel.
-     * @param args Arguments passed to a command handler.
-     * @returns Preview object or `undefined` if the preview cannot be guessed.
-     */
-    private findSelectedPreview(...args: unknown[]): Preview | undefined {
-        // The arguments passed to command handlers can be a type of [Uri, { groupID: number }].
-        // When the command is called from the custom editor, the URI points to the source URI
-        // and thus the correct preview is found.
-        // Otherwise, the URI does not point to the source file and thus preview is not found.
-        if (args && args.length > 0 && args[0] instanceof vscode.Uri) {
-            const uri = args[0];
-            const preview = this.previews.find(preview => preview.uri.toString() === uri.toString());
-            if (preview) {
-                return preview;
-            }
-        }
-        // Fallback to the active preview.
-        return this.activePreview;
     }
 
     /**
