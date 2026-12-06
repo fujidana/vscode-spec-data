@@ -40,16 +40,18 @@ if (state === undefined) {
         tableStates: [],
         graphStates: [],
         sourceUri: headDataset.sourceUri ?? '',
+        language: headDataset.language ?? '',
         mode: undefined,
         enableMultipleSelection: Boolean(parseInt(headDataset.enableMultipleSelection ?? '0')),
         enableRightAxis: Boolean(parseInt(headDataset.enableRightAxis ?? '0')),
         scrollPosition: [0, 0],
     };
     vscode.setState(state);
-} else if (state.sourceUri !== headDataset.sourceUri) {
+} else if (state.sourceUri !== headDataset.sourceUri || state.language !== headDataset.language) {
     state.tableStates = [];
     state.graphStates = [];
     state.sourceUri = headDataset.sourceUri ?? '';
+    state.language = headDataset.language ?? '';
     state.scrollPosition = [0, 0];
     vscode.setState(state);
 }
