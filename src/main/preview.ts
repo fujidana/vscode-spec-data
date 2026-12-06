@@ -5,6 +5,11 @@ import { defaultDataTemplate, defaultLayoutTemplate, type ColorThemeKindLabel } 
 import { SPEC_DATA_FILTER, type ParserResult, type Node } from './parser';
 import type { GraphMode, MessageFromWebview, MessageToWebview } from '../types';
 
+interface PreviewOption {
+    enableMultipleSelection: boolean;
+    enableRightAxis: boolean;
+}
+
 export class Preview {
     static extensionUri: vscode.Uri;
     static colorThemeKind: vscode.ColorThemeKind;
@@ -17,7 +22,7 @@ export class Preview {
     parserResult: ParserResult;
     enableMultipleSelection: boolean;
     enableRightAxis: boolean;
-    readonly subscriptions: vscode.Disposable[] = [];
+    private readonly subscriptions: vscode.Disposable[] = [];
 
     /**
      * Return the source document of the preview, or undefined if the document is not open in the editor.
@@ -87,12 +92,13 @@ export class Preview {
     /**
      * Creates a new preview.
      * @param panel The webview panel for the preview.
+     * @param container The container in which the preview will be added.
      * @param mode The mode of the preview.
      * @param uri The URI of the source file.
      * @param parserResult The result of parsing the source file.
      * @param previewOption The options for the preview.
      */
-    constructor(panel: vscode.WebviewPanel, mode: Preview['mode'], uri: vscode.Uri, parserResult: ParserResult, previewOption?: { enableMultipleSelection: boolean, enableRightAxis: boolean }) {
+    constructor(panel: vscode.WebviewPanel, container: Preview[], mode: Preview['mode'], uri: vscode.Uri, parserResult: ParserResult, previewOption?: PreviewOption) {
         this.panel = panel;
         this.mode = mode;
         this.uri = uri;
@@ -106,6 +112,18 @@ export class Preview {
             this.enableMultipleSelection = config.get<boolean>('plot.enableMultipleSelection', false);
             this.enableRightAxis = config.get<boolean>('plot.enableRightAxis', false);
         }
+
+        container.push(this);
+
+        this.panel.onDidDispose(() => {
+            // console.log('Preview closed: ', vscode.workspace.asRelativePath(this.uri));
+            // Remove the closed preview from the array.
+            const index = container.findIndex(previewInContainer => previewInContainer.panel === this.panel);
+            if (index >= 0) {
+                container.splice(index, 1);
+            }
+            this.subscriptions.forEach(disposable => { disposable.dispose(); });
+        }, null, this.subscriptions);
 
         this.panel.webview.onDidReceiveMessage((messageIn: MessageFromWebview) => {
             // Do nothing if the parser has failed.

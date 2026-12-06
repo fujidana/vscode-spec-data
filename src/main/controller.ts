@@ -12,7 +12,6 @@ type ParserSession = ParserResult;
 
 /** Main controller class. */
 export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentSymbolProvider, vscode.CustomTextEditorProvider, vscode.WebviewPanelSerializer<State> {
-    private readonly subscriptions;
     private readonly previews: Preview[] = [];
     private readonly parserSessionMap: Map<string, ParserSession> = new Map();
     private readonly diagnosticCollection = vscode.languages.createDiagnosticCollection('spec-data');
@@ -35,7 +34,6 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
     }
 
     constructor(context: vscode.ExtensionContext) {
-        this.subscriptions = context.subscriptions;
         this.scrollsPreviewWithEditor = vscode.workspace.getConfiguration('spec-data.preview').get<boolean>('scrollPreviewWithEditor', true);
 
         Preview.extensionUri = context.extensionUri;
@@ -384,8 +382,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         // Show the preview.
         // panel.webview.options = { enableScripts: true };
-        const preview = new Preview(panel, 'editor', document.uri, parserResult);
-        this.postCreatePreview(preview);
+        new Preview(panel, this.previews, 'editor', document.uri, parserResult);
     }
 
     // Required implementation of vscode.WebviewPanelSerializer.
@@ -420,8 +417,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         const { mode, enableMultipleSelection, enableRightAxis } = state;
 
-        const preview = new Preview(panel, mode, uri, parserResult, { enableMultipleSelection, enableRightAxis });
-        this.postCreatePreview(preview);
+        new Preview(panel, this.previews, mode, uri, parserResult, { enableMultipleSelection, enableRightAxis });
         return;
     }
 
@@ -517,30 +513,12 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                     retainContextWhenHidden: config.get<boolean>('retainContextWhenHidden', false),
                 }
             );
-            const preview = new Preview(panel, mode, uri, parserResult);
+            new Preview(panel, this.previews, mode, uri, parserResult);
+
             if (showToSide && config.get<boolean>('autoLockGroup', false)) {
                 vscode.commands.executeCommand('workbench.action.lockEditorGroup');
             }
-            return this.postCreatePreview(preview);
         }
-    }
-
-    /**
-     * Register event handlers and then make a content from source.
-     * @param preview Preview object created during deserialization process or `showPreview`-type action command.
-     * @returns Preview object if succeeded in parsing a file or `undefined`.
-     */
-    private postCreatePreview(preview: Preview) {
-        this.previews.push(preview);
-
-        preview.panel.onDidDispose(() => {
-            // console.log('Preview closed: ', vscode.workspace.asRelativePath(preview.uri));
-            // Remove the closed preview from the array.
-            const index = this.previews.findIndex(preview2 => preview2.panel === preview.panel);
-            if (index >= 0) {
-                this.previews.splice(index, 1);
-            }
-        }, null, this.subscriptions);
     }
 }
 
