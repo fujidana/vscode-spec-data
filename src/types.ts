@@ -27,6 +27,7 @@ export interface State {
     tableStates: TableState[];
     graphStates: GraphState[];
     sourceUri: string;
+    language: string;
     mode: 'live' | 'locked' | 'editor' | undefined; // undefined is only used as an initial value before the mode is set.
     enableMultipleSelection: boolean;
     enableRightAxis: boolean;

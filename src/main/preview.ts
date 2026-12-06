@@ -367,19 +367,19 @@ export class Preview {
                 ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src ${webview.cspSource}; connect-src ${webview.cspSource};">`
                 : '';
 
-            function getSanitizedString(text: string) {
+            function sanitizedString(text: string) {
                 // const charactersReplacedWith = ['&amp;', '&lt;', '&gt;', '&quot;', '&#39;'];
                 // return text.replace(/[&<>"']/g, (match) => charactersReplacedWith['&<>"\''.indexOf(match)]);
                 return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
             }
 
-            function getAttributesForNode(node: Node) {
+            function attributesForNode(node: Node) {
                 return `id="l${node.lineStart}" class="${node.type}"`;
             }
 
             const htmlHeader = `<!DOCTYPE html>
 <html lang="en">
-<head data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
+<head data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-language="${sanitizedString(this.parserResult.language)}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
     <meta charset="UTF-8">
     ${metaCspStr}
     <title>spec data Preview</title>
@@ -398,21 +398,21 @@ export class Preview {
 
             for (const node of this.parserResult.nodes) {
                 if (node.type === 'file') {
-                    lines.push(`<h1 ${getAttributesForNode(node)}>${getSanitizedString(node.value)}</h1>`);
+                    lines.push(`<h1 ${attributesForNode(node)}>${sanitizedString(node.value)}</h1>`);
                 } else if (node.type === 'date') {
-                    lines.push(`<p ${getAttributesForNode(node)}><em>Date</em>: ${getSanitizedString(node.value)}</p>`);
+                    lines.push(`<p ${attributesForNode(node)}><em>Date</em>: ${sanitizedString(node.value)}</p>`);
                 } else if (node.type === 'comment') {
-                    lines.push(`<p ${getAttributesForNode(node)}><em>#</em> ${getSanitizedString(node.value)}</p>`);
+                    lines.push(`<p ${attributesForNode(node)}><em>#</em> ${sanitizedString(node.value)}</p>`);
                 } else if (node.type === 'mnemonicList') {
-                    mnemonicLists[node.kind] = node.values.map(value => getSanitizedString(value));
+                    mnemonicLists[node.kind] = node.values.map(value => sanitizedString(value));
                 } else if (node.type === 'nameList') {
-                    nameLists[node.kind] = node.values.map(value => getSanitizedString(value));
+                    nameLists[node.kind] = node.values.map(value => sanitizedString(value));
                 } else if (node.type === 'scanHead') {
-                    lines.push(`<h2 ${getAttributesForNode(node)}>Scan ${node.index}: <code>${getSanitizedString(node.code)}</code></h2>`);
+                    lines.push(`<h2 ${attributesForNode(node)}>Scan ${node.index}: <code>${sanitizedString(node.code)}</code></h2>`);
                 } else if (node.type === 'valueList') {
                     const valueList = node.values;
                     const headerList = (headerType === 'Name') ? nameLists['motor'] : (headerType === 'Mnemonic') ? mnemonicLists['motor'] : undefined;
-                    lines.push(`<div ${getAttributesForNode(node)}><div class="valueListDiv">`);
+                    lines.push(`<div ${attributesForNode(node)}><div class="valueListDiv">`);
                     if (headerList && (headerList.length !== valueList.length)) {
                         lines.push('<p><em>The number of scan headers and data columns mismatched.</em></p>');
                     } else {
@@ -423,7 +423,7 @@ Prescan Table
 </label>
 </p>
 <table class="valueListTable"${hideTable ? ' hidden' : ''}>
-<caption>${getSanitizedString(node.kind)}</caption>`);
+<caption>${sanitizedString(node.kind)}</caption>`);
 
                         for (let row = 0; row < Math.ceil(valueList.length / columnsPerRow); row++) {
                             if (headerList) {
@@ -472,7 +472,7 @@ Prescan Table
                         }
                     }
 
-                    lines.push(`<div ${getAttributesForNode(node)}><div class="scanDataDiv">`);
+                    lines.push(`<div ${attributesForNode(node)}><div class="scanDataDiv">`);
                     if (data.length) {
                         lines.push(`<p>
 <label>
@@ -502,7 +502,7 @@ mode:
 <select class="x${i} dataSelect"${lineSelectionAttr}>`);
 
                             [...headers, '[extra]'].forEach((header, j) => {
-                                lines.push(`<option value="${j}">${getSanitizedString(header)}</option>`);
+                                lines.push(`<option value="${j}">${sanitizedString(header)}</option>`);
                             });
 
                             lines.push(`</select>
@@ -521,7 +521,7 @@ mode:
                     lines.push(`</div></div>`);
                 } else if (node.type === 'unknown') {
                     if (this.parserResult.language !== SPEC_DATA_FILTER.language) {
-                        lines.push(`<p ${getAttributesForNode(node)}><em>${getSanitizedString(node.kind)}</em> ${getSanitizedString(node.value)}</p>`);
+                        lines.push(`<p ${attributesForNode(node)}><em>${sanitizedString(node.kind)}</em> ${sanitizedString(node.value)}</p>`);
                     }
                 }
             }
