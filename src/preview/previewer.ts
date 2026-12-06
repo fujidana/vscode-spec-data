@@ -96,7 +96,7 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
                     // For y1- and y2-axis, set 'multiple' attributes and
                     // unselect all options if '[none]' was previously selected.
                     // For y2-axis, hide the '[none]' option.
-                    const noneOption = select.options[select.options.length - 1];
+                    const noneOption = select.options[0];
                     select.multiple = true;
                     if (j === 2) {
                         noneOption.hidden = true;
@@ -120,7 +120,7 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
                     // For y1- and y2-axis, unset 'multiple' attributes and
                     // select the '[none]' option if no option was previously selected.
                     // For y2-axis, show the '[none]' option.
-                    const noneOption = select.options[select.options.length - 1];
+                    const noneOption = select.options[0];
                     if (updateSelection && select.selectedIndex === -1) {
                         noneOption.selected = true;
                     }
@@ -190,16 +190,16 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
         const hideExtraOptions = [false, true, false];
         const hideLogSpans = [true, false, false];
         const selections = [
-            dataSelects[0].length <= 2 || graphState.mode === 'line-y' ? dataSelects[0].length - 1 : 0,
-            dataSelects[1].length - 2,
-            dataSelects[2].length - 1
+            dataSelects[0].length <= 2 || graphState.mode === 'line-y' ? 0 : 1,
+            dataSelects[1].length - 1,
+            0,
         ];
         for (let j = 0; j < 3; j++) {
             const options = dataSelects[j].options;
             axisSpans[j].hidden = hideAxes[j];
             dataAxisNameSpans[j].innerHTML = axisNameHTMLs[j];
-            options[options.length - 1].label = extraLabels[j];
-            options[options.length - 1].hidden = hideExtraOptions[j];
+            options[0].label = extraLabels[j];
+            options[0].hidden = hideExtraOptions[j];
             logSpans[j].hidden = hideLogSpans[j];
             if (updateSelection) {
                 const defaultSelectionStr = dataSelects[j].dataset.lineSelection;
@@ -218,13 +218,13 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
         const extraLabels = ['[point]', '[point]', '[none]'];
         // const hideExtraOptions = [true, true, true];
         // const hideLogSpans = [true, true, true];
-        const selections = [0, 1, dataSelects[2].length - 2];
+        const selections = [1, 2, dataSelects[2].length - 1];
         for (let j = 0; j < 3; j++) {
             const options = dataSelects[j].options;
             axisSpans[j].hidden = hideAxes[j];
             dataAxisNameSpans[j].innerHTML = `<var>${axisNames[j]}</var>`;
-            options[options.length - 1].label = extraLabels[j];
-            options[options.length - 1].hidden = true;
+            options[0].label = extraLabels[j];
+            options[0].hidden = true;
             logSpans[j].hidden = true;
             if (updateSelection) {
                 dataSelects[j].selectedIndex = selections[j];
@@ -245,8 +245,8 @@ const updatePlotContent = function (index: number, scanDataDiv: HTMLDivElement, 
 
     const graphState = state.graphStates[index];
 
-    const convertToNumberIfNeeded = (selection: number | number[]) => !Array.isArray(selection) ? selection : selection.length > 0 ? selection[0] : -1;
-    const convertToArrayIfNeeded = (selection: number | number[]) => Array.isArray(selection) ? selection : [selection];
+    const convertToNumberIfNeeded = (selection: number | number[]) => !Array.isArray(selection) ? selection - 1 : selection.length > 0 ? selection[0] - 1 : -1;
+    const convertToArrayIfNeeded = (selection: number | number[]) => Array.isArray(selection) ? selection.map(s => s - 1) : [selection - 1];
 
     if (!graphState.hidden) {
         if (graphState.mode === 'line-y' || graphState.mode === 'line-xy') {
@@ -547,16 +547,16 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
                 return tmpHeaderLabels.join(', ');
             };
 
-            layout.xaxis = { title: { text: messageIn.x ? messageIn.x.label : 'point' } };;
+            layout.xaxis = { title: { text: messageIn.x ? messageIn.x.label : 'point' } };
             layout.yaxis = {
                 title: { text: getAxisLabel(messageIn.y1) },
-                type: graphState.logs[1] ? 'log' : 'linear'
+                type: graphState.logs[1] ? 'log' : 'linear',
             };
             layout.yaxis2 = {
                 title: { text: getAxisLabel(messageIn.y2) },
                 type: graphState.logs[2] ? 'log' : 'linear',
                 overlaying: 'y',
-                side: 'right'
+                side: 'right',
             };
         } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'grid') {
             // Draw a heatmap or contour plot from the provided 2D array.
