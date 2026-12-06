@@ -72,7 +72,7 @@ interface ParserSuccess {
 }
 
 interface ParserFailure {
-    language: string | undefined;
+    language: string;
     nodes: undefined;
     diagnostics: vscode.Diagnostic[];
     foldingRanges?: undefined;
@@ -107,7 +107,7 @@ export function parseDocument(document: vscode.TextDocument, diagnosticCollectio
             new vscode.Range(0, 0, 0, 0),
             vscode.l10n.t('Unsupported language: {0}.', document.languageId),
         )];
-        parserResult = { language: undefined, nodes: undefined, diagnostics };
+        parserResult = { language: document.languageId, nodes: undefined, diagnostics };
     }
 
     // Update the diagnostics for the document unless parsing is cancelled.

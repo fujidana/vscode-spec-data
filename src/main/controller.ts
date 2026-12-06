@@ -1,20 +1,8 @@
 import * as vscode from 'vscode';
-import type { Template } from 'plotly.js';
 
-import { defaultDataTemplate, defaultLayoutTemplate, type ColorThemeKindLabel } from './template';
-import { parseDocument, SPEC_DATA_FILTER, DPPMCA_FILTER, DOCUMENT_SELECTOR } from './parser';
-import type { Node, ParserResult, SupportedLanguage } from './parser';
-import type { State, GraphMode, MessageToWebview, MessageFromWebview } from '../types';
-
-interface Preview {
-    readonly panel: vscode.WebviewPanel;
-    mode: 'locked' | 'live' | 'editor';
-    uri: vscode.Uri;
-    language: SupportedLanguage;
-    nodes: Node[];
-    enableMultipleSelection: boolean;
-    enableRightAxis: boolean;
-}
+import { parseDocument, SPEC_DATA_FILTER, DPPMCA_FILTER, DOCUMENT_SELECTOR, type ParserResult } from './parser';
+import { Preview } from './preview';
+import type { State, MessageToWebview } from '../types';
 
 // interface ParserSession {
 //     promise: Promise<ParserResult>;
@@ -24,17 +12,12 @@ type ParserSession = ParserResult;
 
 /** Main controller class. */
 export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentSymbolProvider, vscode.CustomTextEditorProvider, vscode.WebviewPanelSerializer<State> {
-    private readonly extensionUri;
     private readonly subscriptions;
     private readonly previews: Preview[] = [];
     private readonly parserSessionMap: Map<string, ParserSession> = new Map();
     private readonly diagnosticCollection = vscode.languages.createDiagnosticCollection('spec-data');
 
-    private enablePreviewScroll: boolean;
-    private colorThemeKind: vscode.ColorThemeKind;
-
-    private lastScrollEditorTimeStamp = 0;
-    private lastScrollPreviewTimeStamp = 0;
+    private scrollsPreviewWithEditor: boolean;
 
     /**
      * Returns the active (i.e., currently focused) preview, if it exists.
@@ -52,10 +35,11 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
     }
 
     constructor(context: vscode.ExtensionContext) {
-        this.extensionUri = context.extensionUri;
         this.subscriptions = context.subscriptions;
-        this.colorThemeKind = vscode.window.activeColorTheme.kind;
-        this.enablePreviewScroll = vscode.workspace.getConfiguration('spec-data.preview').get<boolean>('scrollPreviewWithEditor', true);
+        this.scrollsPreviewWithEditor = vscode.workspace.getConfiguration('spec-data.preview').get<boolean>('scrollPreviewWithEditor', true);
+
+        Preview.extensionUri = context.extensionUri;
+        Preview.colorThemeKind = vscode.window.activeColorTheme.kind;
 
         /** Creates a callback function for showing previews. */
         const makeShowPreviewCallback = (mode: 'live' | 'locked', showToSide: boolean) => {
@@ -125,7 +109,8 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         const refreshPreviewCallback = (...args: unknown[]) => {
             const preview = this.findSelectedPreview(...args);
             if (preview) {
-                this.reloadPreview(preview, preview.uri, true);
+                const parserResult = this.parserSessionMap.get(preview.uri.toString());
+                preview.reloadContent(preview.uri, parserResult, true);
             } else {
                 vscode.window.showErrorMessage(vscode.l10n.t('Failed to find an active preview.'));
             }
@@ -229,7 +214,8 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         const activeTextEditorChangeListener = (editor: vscode.TextEditor | undefined) => {
             // console.log('Active text editor changed: ', editor?.document.uri ? vscode.workspace.asRelativePath(editor.document.uri) : undefined);
             if (editor && this.livePreview && vscode.languages.match(DOCUMENT_SELECTOR, editor.document)) {
-                this.reloadPreview(this.livePreview, editor.document.uri, false);
+                const parserResult = this.parserSessionMap.get(editor.document.uri.toString());
+                this.livePreview.reloadContent(editor.document.uri, parserResult, false);
             }
         };
 
@@ -237,7 +223,12 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         const textEditorVisibleRangesChangeListener = (event: vscode.TextEditorVisibleRangesChangeEvent) => {
             const now = Date.now();
             const document = event.textEditor.document;
-            if (this.enablePreviewScroll && vscode.languages.match(DOCUMENT_SELECTOR, document) && now - this.lastScrollEditorTimeStamp > 1500 && event.visibleRanges.length > 0) {
+            if (
+                this.scrollsPreviewWithEditor &&
+                vscode.languages.match(DOCUMENT_SELECTOR, document) &&
+                now - Preview.lastScrollEditorTimeStamp > 1500 &&
+                event.visibleRanges.length > 0
+            ) {
                 // Refrain from sending 'scrollPreview' message soon ( < 1.5 sec) after receiving 'scrollEditor' message.
 
                 const line = event.visibleRanges[0].start.line;
@@ -247,7 +238,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
                     // Find the first node that includes the top visible line in the editor.
                     // Note that not all nodes are expressed as HTML elements in the webview.
-                    const node = preview.nodes?.find(node => {
+                    const node = preview.parserResult?.nodes?.find(node => {
                         return (
                             node.lineEnd >= line &&
                             (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'scanData')
@@ -260,7 +251,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                         } satisfies MessageToWebview);
                     }
                 }
-                this.lastScrollPreviewTimeStamp = now;
+                Preview.lastScrollPreviewTimeStamp = now;
             }
         };
 
@@ -274,7 +265,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 }
             }
             if (event.affectsConfiguration('spec-data.preview.scrollPreviewWithEditor')) {
-                this.enablePreviewScroll = vscode.workspace.getConfiguration('spec-data.preview').get<boolean>('scrollPreviewWithEditor', true);
+                this.scrollsPreviewWithEditor = vscode.workspace.getConfiguration('spec-data.preview').get<boolean>('scrollPreviewWithEditor', true);
             }
             if (event.affectsConfiguration('spec-data.preview.smoothScrolling')) {
                 const flag = vscode.workspace.getConfiguration('spec-data.preview').get<boolean>('smoothScrolling', false);
@@ -284,7 +275,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 }
             }
             for (const preview of this.previews) {
-                const scope = { languageId: preview.language, uri: preview.uri };
+                const scope = preview.configurationScope;
                 if (
                     // event.affectsConfiguration('spec-data.preview.plot.height', scope)) ||
                     event.affectsConfiguration('spec-data.preview.plot.colorScale', scope) ||
@@ -292,7 +283,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 ) {
                     preview.panel.webview.postMessage({
                         type: 'setTemplate',
-                        template: getPlotlyTemplate(this.colorThemeKind, scope),
+                        template: preview.plotlyTemplate,
                         callback: 'relayout',
                     } satisfies MessageToWebview);
                 }
@@ -301,22 +292,21 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
         /** Event listener for when the active color theme changes. */
         const activeColorThemeChangeListener = (colorTheme: vscode.ColorTheme) => {
-            if (this.colorThemeKind !== colorTheme.kind) {
+            if (Preview.colorThemeKind !== colorTheme.kind) {
+                Preview.colorThemeKind = colorTheme.kind;
                 // If the color theme kind is changed, query to change the plot template.
                 for (const preview of this.previews) {
                     // According to the webview reference manual, the messages are
                     // only delivered if the webview is live (either visible or in
                     // the background with `retainContextWhenHidden`).
                     // However, it seems invisible webviews also handle the following messages.
-                    const scope = { languageId: preview.language, uri: preview.uri };
                     preview.panel.webview.postMessage({
                         type: 'setTemplate',
-                        template: getPlotlyTemplate(colorTheme.kind, scope),
+                        template: preview.plotlyTemplate,
                         callback: 'relayout',
                     } satisfies MessageToWebview);
                 }
             }
-            this.colorThemeKind = colorTheme.kind;
         };
 
         // Parse all open documents here since the `onDidOpenTextDocument`
@@ -385,38 +375,17 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
     // Required implementation of vscode.CustomTextEditorProvider.
     public async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel, token: vscode.CancellationToken): Promise<void> {
         // console.log('Resolving custom editor for document: ', vscode.workspace.asRelativePath(document.uri));
+        if (token.isCancellationRequested) { return; }
 
         // It appears that this method is called after `onDidOpenTextDocument`
         // event and thus, the document is already parsed.
         // const parserResult = await this.parserSessionMap.get(document.uri.toString())?.promise;
         const parserResult = this.parserSessionMap.get(document.uri.toString());
-        if (token.isCancellationRequested) { return; }
 
-        // Create a new preview with an error message if the file is not parsed successfully.
-        if (parserResult?.nodes === undefined) {
-            const reopenWithCommand = `<a href="command:workbench.action.reopenWithEditor">Reopen Editor With...</a>`;
-
-            panel.webview.options = { enableCommandUris: true };
-            panel.webview.html = `<html>
-<body>
-<h2>${vscode.l10n.t('Failed to parse the file')}</h2>
-<p>${vscode.l10n.t('To open the source file, call the "{0}" command and select the "Text Editor (Built-in)".', reopenWithCommand)}</p>
-</body>
-</html>`;
-            return;
-        } else {
-            // Show the preview if the file is parsed successfully.
-            panel.webview.options = { enableScripts: true };
-            const config = vscode.workspace.getConfiguration('spec-data.preview');
-            const { language, nodes } = parserResult;
-            const enableMultipleSelection = config.get<boolean>('plot.enableMultipleSelection', false);
-            const enableRightAxis = config.get<boolean>('plot.enableRightAxis', false);
-            const preview: Preview = {
-                panel, mode: 'editor', uri: document.uri, language, nodes, enableMultipleSelection, enableRightAxis
-            };
-            this.postCreatePreview(preview);
-            return;
-        }
+        // Show the preview.
+        // panel.webview.options = { enableScripts: true };
+        const preview = new Preview(panel, 'editor', document.uri, parserResult);
+        this.postCreatePreview(preview);
     }
 
     // Required implementation of vscode.WebviewPanelSerializer.
@@ -431,26 +400,24 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             // created. In such cases, the deserialized preview will be closed
             // to avoid having multiple live previews.
             const message = vscode.l10n.t('Another preview tab already exists. This tab will be closed.');
-            return vscode.window.showWarningMessage(message, 'OK').then(() => panel.dispose());
+            return vscode.window.showWarningMessage(message, 'OK').then(() => { panel.dispose(); });
         }
 
         // Open the document without showing it in the editor. This triggers
         // the `onDidOpenTextDocument` event and thus, a parser session is
         // created.
         const uri = vscode.Uri.parse(state.sourceUri, true);
-        const document = await vscode.workspace.openTextDocument(uri);
+        await vscode.workspace.openTextDocument(uri);
         const parserResult = this.parserSessionMap.get(uri.toString());
 
         if (parserResult?.nodes === undefined) {
             const message = vscode.l10n.t('Failed to parse file: "{0}". This tab will be closed.', vscode.workspace.asRelativePath(uri));
-            return vscode.window.showErrorMessage(message, 'OK').then(() => panel.dispose());
+            return vscode.window.showErrorMessage(message, 'OK').then(() => { panel.dispose(); });
         }
 
-        const { language, nodes } = parserResult;
         const { mode, enableMultipleSelection, enableRightAxis } = state;
-        const preview: Preview = {
-            panel, mode, uri, language, nodes, enableMultipleSelection, enableRightAxis
-        };
+
+        const preview = new Preview(panel, mode, uri, parserResult, { enableMultipleSelection, enableRightAxis });
         this.postCreatePreview(preview);
         return;
     }
@@ -518,19 +485,20 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         // Open the document without showing it in the editor. This triggers
         // the `onDidOpenTextDocument` event and thus, a parser session is
         // created.
-        const document = await vscode.workspace.openTextDocument(uri);
+        await vscode.workspace.openTextDocument(uri);
         const parserResult = this.parserSessionMap.get(uri.toString());
 
         if (mode === 'live' && this.livePreview) {
             const livePreview = this.livePreview;
             // Update the content of the existing panel.
             // If the URI is not changed,, the content won't be updated.
-            await this.reloadPreview(livePreview, uri, false);
+            const parserResult = this.parserSessionMap.get(livePreview.uri.toString());
+            livePreview.reloadContent(livePreview.uri, parserResult, true);
             livePreview.panel.reveal();
             return livePreview;
         } else {
             // Else create a new webview panel.
-            if (parserResult?.nodes === undefined) {
+            if (mode === 'locked' && parserResult?.nodes === undefined) {
                 const message = vscode.l10n.t('Failed to parse file: "{0}"', vscode.workspace.asRelativePath(uri));
                 vscode.window.showErrorMessage(message);
                 return;
@@ -543,16 +511,10 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 showToSide ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
                 {
                     // localResourceRoots: [this.extensionUri],
-                    enableScripts: true,
                     retainContextWhenHidden: config.get<boolean>('retainContextWhenHidden', false),
                 }
             );
-            const { language, nodes } = parserResult;
-            const enableMultipleSelection = config.get<boolean>('plot.enableMultipleSelection', false);
-            const enableRightAxis = config.get<boolean>('plot.enableRightAxis', false);
-            const preview: Preview = {
-                panel, mode, uri, language, nodes, enableMultipleSelection, enableRightAxis
-            };
+            const preview = new Preview(panel, mode, uri, parserResult);
             if (showToSide && config.get<boolean>('autoLockGroup', false)) {
                 vscode.commands.executeCommand('workbench.action.lockEditorGroup');
             }
@@ -567,11 +529,6 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
      */
     private postCreatePreview(preview: Preview) {
         this.previews.push(preview);
-        if (preview.mode === 'editor') {
-            preview.panel.iconPath = new vscode.ThemeIcon('graph-line');
-        } else {
-            preview.panel.iconPath = new vscode.ThemeIcon('graph-scatter');
-        }
 
         preview.panel.onDidDispose(() => {
             // console.log('Preview closed: ', vscode.workspace.asRelativePath(preview.uri));
@@ -581,426 +538,6 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 this.previews.splice(index, 1);
             }
         }, null, this.subscriptions);
-
-        preview.panel.webview.onDidReceiveMessage((messageIn: MessageFromWebview) => {
-            if (messageIn.type === 'scrollEditor') {
-                const now = Date.now();
-                if (now - this.lastScrollPreviewTimeStamp > 1500) {
-                    // Ignore 'scrollEditor' message soon ( < 1.5 sec) after sending 'scrollPreview' command.
-                    for (const editor of vscode.window.visibleTextEditors) {
-                        if (editor.document.uri.toString() === preview.uri.toString()) {
-                            editor.revealRange(new vscode.Range(messageIn.line, 0, messageIn.line, 0), vscode.TextEditorRevealType.AtTop);
-                        }
-                    }
-                    this.lastScrollEditorTimeStamp = now;
-                }
-            } else if (messageIn.type === 'requestData') {
-                if (!preview.nodes) { return; };
-
-                let index = 0;
-                const node = preview.nodes.find(node => node.type === 'scanData' && index++ === messageIn.graphNumber);
-                if (node && node.type === 'scanData' && node.data.length) {
-                    if (messageIn.plotType === 'line') {
-                        // Send back the selected data for line plot.
-                        const { x: xIndex, y1: y1Indexes, y2: y2Indexes } = messageIn.selections;
-
-                        const xData = (xIndex >= 0 && xIndex < node.data.length) ?
-                            { label: node.headers[xIndex], array: node.data[xIndex] } :
-                            undefined; // { label: 'point', array: Array(node.data[0].length).fill(0).map((_x, i) => i) };
-                        const y1Data = y1Indexes.filter(y_i => y_i < node.data.length).map(y_i => { return { label: node.headers[y_i], array: node.data[y_i] }; });
-                        const y2Data = y2Indexes.filter(y_i => y_i < node.data.length).map(y_i => { return { label: node.headers[y_i], array: node.data[y_i] }; });
-
-                        preview.panel.webview.postMessage({
-                            type: 'updatePlot',
-                            plotType: 'line',
-                            graphNumber: messageIn.graphNumber,
-                            x: xData,
-                            y1: y1Data,
-                            y2: y2Data,
-                            action: messageIn.callback,
-                        } satisfies MessageToWebview);
-                    } else if (messageIn.plotType === 'heatmap' && messageIn.dataType === 'mesh-scan') {
-                        // Send back the selected data for heatmap, after reshaping the selected 1D data into a 2D array.
-
-                        // if (node.subtype !== 'serial') { return; }
-                        if (messageIn.selection < 0 || messageIn.selection >= node.data.length || !node.parameter || node.parameter.macro !== 'mesh') { return; }
-
-                        const expectedLength = (node.parameter.interval0 + 1) * (node.parameter.interval1 + 1);
-                        const selectedData = node.data[messageIn.selection];
-                        let tmpData: (number | null)[];
-                        if (selectedData.length === expectedLength) {
-                            tmpData = selectedData;
-                        } else if (selectedData.length < expectedLength) {
-                            tmpData = selectedData.concat(new Array(expectedLength - selectedData.length).fill(null));
-                        } else {
-                            // console.log('The length of the selected data is longer than expected. The extra data will be ignored.');
-                            tmpData = selectedData.slice(0, expectedLength);
-                        }
-
-                        // Reshape the selected 1D data into a 2D array for heatmap.
-                        const zData: (number | null)[][] = [];
-                        for (let i = 0; i < node.parameter.interval1 + 1; i++) {
-                            zData.push(tmpData.slice(i * (node.parameter.interval0 + 1), (i + 1) * (node.parameter.interval0 + 1)));
-                        }
-
-                        // Send the data to webview.
-                        preview.panel.webview.postMessage({
-                            type: 'updatePlot',
-                            plotType: 'heatmap',
-                            dataType: 'grid',
-                            graphNumber: messageIn.graphNumber,
-                            x: {
-                                label: node.headers[0],
-                                start: node.parameter.start0,
-                                delta: (node.parameter.finish0 - node.parameter.start0) / node.parameter.interval0,
-                            },
-                            y: {
-                                label: node.headers[1],
-                                start: node.parameter.start1,
-                                delta: (node.parameter.finish1 - node.parameter.start1) / node.parameter.interval1,
-                            },
-                            z: {
-                                label: node.headers[messageIn.selection],
-                                array: zData,
-                            },
-                            action: messageIn.callback,
-                        } satisfies MessageToWebview);
-                    } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'grid') {
-                        // Send back the original 2D array for a heatmap or contour plot.
-                        // X- and Y-scales are not configurable in this format.
-
-                        // if (node.subtype !== 'matrix-xy' && node.subtype !== 'matrix-yx') { return; }
-
-                        preview.panel.webview.postMessage({
-                            type: 'updatePlot',
-                            plotType: messageIn.plotType,
-                            dataType: 'grid',
-                            graphNumber: messageIn.graphNumber,
-                            transposed: node.subtype === 'matrix-yx',
-                            z: {
-                                // label: undefined,
-                                array: node.data,
-                            },
-                            action: messageIn.callback,
-                        } satisfies MessageToWebview);
-                    } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'xyz') {
-                        // Send back a set of 1D arrays of X, Y, and Z for a heatmap or contour plot.
-                        const { x: xIndex, y: yIndex, z: zIndex } = messageIn.selections;
-                        preview.panel.webview.postMessage({
-                            type: 'updatePlot',
-                            plotType: messageIn.plotType,
-                            dataType: 'xyz',
-                            graphNumber: messageIn.graphNumber,
-                            x: { label: node.headers[xIndex], array: node.data[xIndex] },
-                            y: { label: node.headers[yIndex], array: node.data[yIndex] },
-                            z: { label: node.headers[zIndex], array: node.data[zIndex] },
-                            action: messageIn.callback,
-                        } satisfies MessageToWebview);
-                    }
-                }
-            } else if (messageIn.type === 'contentLoaded') {
-                // This will be called not only when the webview is created but
-                // also when it is revealed after it is hidden.
-                const scope = { languageId: preview.language, uri: preview.uri };
-                const config = vscode.workspace.getConfiguration('spec-data.preview', scope);
-
-                preview.panel.webview.postMessage({
-                    type: 'setMode',
-                    mode: preview.mode,
-                } satisfies MessageToWebview);
-
-                preview.panel.webview.postMessage({
-                    type: 'enableEditorScroll',
-                    flag: config.get<boolean>('scrollEditorWithPreview', true),
-                } satisfies MessageToWebview);
-
-                preview.panel.webview.postMessage({
-                    type: 'setTemplate',
-                    template: getPlotlyTemplate(vscode.window.activeColorTheme.kind, scope),
-                    callback: 'newPlot',
-                } satisfies MessageToWebview);
-
-                preview.panel.webview.postMessage({
-                    type: 'setScrollBehavior',
-                    value: config.get<boolean>('smoothScrolling', false) ? 'smooth' : 'auto'
-                } satisfies MessageToWebview);
-
-                preview.panel.webview.postMessage({
-                    type: 'restoreScroll',
-                    delay: true,
-                } satisfies MessageToWebview);
-            }
-        }, null, this.subscriptions);
-
-        updateWebviewContent(preview, this.extensionUri);
-        return preview;
-    }
-
-    /**
-     * Reuse the panel in `preview` and update a content from source if the URI is changed.
-     * @param preview Preview object
-     * @param uri URI object
-     * @param forcesReload Flag whether the preview should be reloaded regardless of the source URI.
-     * @returns Preview object if successfully reloaded, else `undefined`.
-     */
-    private async reloadPreview(preview: Preview, uri: vscode.Uri, forcesReload = false): Promise<Preview | undefined> {
-        // If the source URI is the same as the preview URI, do not reload.
-        if (!forcesReload && preview.uri.toString() === uri.toString()) {
-            return preview;
-        }
-        const parserResult = this.parserSessionMap.get(uri.toString());
-        if (parserResult?.nodes === undefined) {
-            const message = vscode.l10n.t('Failed to parse file: "{0}"', vscode.workspace.asRelativePath(uri));
-            vscode.window.showErrorMessage(message);
-            return undefined;
-        }
-
-        preview.uri = uri;
-        preview.language = parserResult.language;
-        preview.nodes = parserResult.nodes;
-        updateWebviewContent(preview, this.extensionUri);
-        return preview;
     }
 }
 
-function updateWebviewContent(preview: Preview, extensionUri: vscode.Uri) {
-    const webview = preview.panel.webview;
-    const filePath = preview.uri.path;
-    const fileBasename = filePath.substring(filePath.lastIndexOf('/') + 1);
-
-    if (preview.mode === 'live') {
-        preview.panel.title = vscode.l10n.t('Preview {0}', fileBasename);
-    } else if (preview.mode === 'locked') {
-        preview.panel.title = vscode.l10n.t('[Preview] {0}', fileBasename);
-    }
-
-    const nameLists: { [name: string]: string[] } = {};
-    const mnemonicLists: { [name: string]: string[] } = {};
-
-    const scope = { languageId: preview.language, uri: preview.uri };
-    const config = vscode.workspace.getConfiguration('spec-data.preview', scope);
-    const hideTable = config.get<boolean>('table.hide', true);
-    const columnsPerRow = config.get<number>('table.columnsPerRow', 8);
-    const maximumPlots = config.get<number>('plot.maximumNumberOfPlots', 25);
-    const plotHeight = config.get<number>('plot.height', 400);
-
-    // Sanitize strings directly used in HTML attributes. Since VS Code's
-    // settings editor blocks invalid values, this check may be redundant.
-    const headerType = (
-        text => text === 'Name' || text === 'Mnemonic' || text === 'None' ? text : 'Mnemonic'
-    )(config.get<string>('table.headerType', 'Mnemonic'));
-    const exportFormat = (
-        fmt => fmt === 'png' || fmt === 'jpeg' || fmt === 'webp' || fmt === 'svg' || fmt === 'full-json' ? fmt : 'png'
-    )(config.get<string>('plot.exportFormat', 'png'));
-
-    // Apply CSP regardless of user settings when in untrusted workspaces.
-    const metaCspStr = !vscode.workspace.isTrusted || config.get<boolean>('applyContentSecurityPolicy', true)
-        ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src ${webview.cspSource}; connect-src ${webview.cspSource};">`
-        : '';
-
-    function getSanitizedString(text: string) {
-        // const charactersReplacedWith = ['&amp;', '&lt;', '&gt;', '&quot;', '&#39;'];
-        // return text.replace(/[&<>"']/g, (match) => charactersReplacedWith['&<>"\''.indexOf(match)]);
-        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-
-    function getAttributesForNode(node: Node) {
-        return `id="l${node.lineStart}" class="${node.type}"`;
-    }
-
-    const htmlHeader = `<!DOCTYPE html>
-<html lang="en">
-<head data-plot-height="${Number(plotHeight)}" data-source-uri="${preview.uri.toString()}" data-enable-multiple-selection="${Number(preview.enableMultipleSelection)}" data-enable-right-axis="${Number(preview.enableRightAxis)}" data-plot-export-format="${exportFormat}">
-    <meta charset="UTF-8">
-    ${metaCspStr}
-    <title>spec data Preview</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script src="${webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'preview', 'plotly-cartesian.min.js'))}" defer></script>
-    <script src="${webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'preview', 'previewer.js'))}" defer></script>
-</head>
-<body>
-`;
-    const htmlFooter = `</body>
-</html>
-`;
-
-    const lines: string[] = [];
-    let scanDataCount = 0;
-
-    for (const node of preview.nodes) {
-        if (node.type === 'file') {
-            lines.push(`<h1 ${getAttributesForNode(node)}>${getSanitizedString(node.value)}</h1>`);
-        } else if (node.type === 'date') {
-            lines.push(`<p ${getAttributesForNode(node)}><em>Date</em>: ${getSanitizedString(node.value)}</p>`);
-        } else if (node.type === 'comment') {
-            lines.push(`<p ${getAttributesForNode(node)}><em>#</em> ${getSanitizedString(node.value)}</p>`);
-        } else if (node.type === 'mnemonicList') {
-            mnemonicLists[node.kind] = node.values.map(value => getSanitizedString(value));
-        } else if (node.type === 'nameList') {
-            nameLists[node.kind] = node.values.map(value => getSanitizedString(value));
-        } else if (node.type === 'scanHead') {
-            lines.push(`<h2 ${getAttributesForNode(node)}>Scan ${node.index}: <code>${getSanitizedString(node.code)}</code></h2>`);
-        } else if (node.type === 'valueList') {
-            const valueList = node.values;
-            const headerList = (headerType === 'Name') ? nameLists['motor'] : (headerType === 'Mnemonic') ? mnemonicLists['motor'] : undefined;
-            lines.push(`<div ${getAttributesForNode(node)}><div class="valueListDiv">`);
-            if (headerList && (headerList.length !== valueList.length)) {
-                lines.push('<p><em>The number of scan headers and data columns mismatched.</em></p>');
-            } else {
-                lines.push(`<p>
-<label>
-<input type="checkbox" class="showValueListInput"${hideTable ? '' : ' checked'} />
-Prescan Table
-</label>
-</p>
-<table class="valueListTable"${hideTable ? ' hidden' : ''}>
-<caption>${getSanitizedString(node.kind)}</caption>`);
-
-                for (let row = 0; row < Math.ceil(valueList.length / columnsPerRow); row++) {
-                    if (headerList) {
-                        const headerListInRow = headerList.slice(row * columnsPerRow, Math.min((row + 1) * columnsPerRow, headerList.length));
-                        lines.push(`<tr>${headerListInRow.map(item => `<td><strong>${item}</td></strong>`).join('')}</tr>`);
-                    }
-                    const valueListInRow = valueList.slice(row * columnsPerRow, Math.min((row + 1) * columnsPerRow, valueList.length));
-                    lines.push(`<tr>${valueListInRow.map(item => `<td>${item}</td>`).join('')}</tr>`);
-                }
-                lines.push(`</table>`);
-            }
-            lines.push(`</div></div>`);
-        } else if (node.type === 'scanData') {
-            const data = node.data;
-            const headers = node.headers;
-            const hidePlot = scanDataCount++ >= maximumPlots;
-
-            let modes: { label: string, value: GraphMode }[];
-            if (node.subtype === 'serial') {
-                modes = [{ label: 'line', value: 'line-xy' }];
-                if (node.parameter?.macro === 'mesh') {
-                    modes.push(
-                        { label: 'heatmap', value: 'heatmap-mesh-scan' },
-                        // { label: 'heatmap', value: 'heatmap-xyz' },
-                        { label: 'contour', value: 'contour-xyz' },
-                    );
-                } else if (node.parameter?.macro === 'fscan' && node.headers.findIndex(header => header === 'Epoch') > 1) {
-                    // Enable 'heatmap' and 'contour' modes for 'fscan' with multiple motors.
-                    // The number of motors can be inferred from the number of column names before 'Epoch'.
-                    modes.push(
-                        { label: 'heatmap', value: 'heatmap-xyz' },
-                        { label: 'contour', value: 'contour-xyz' },
-                    );
-                }
-            } else { // 'matrix-xy' | 'matrix-yx'
-                modes = [{ label: 'line', value: node.subtype === 'matrix-xy' ? 'line-y' : 'line-xy' }];
-                if (node.data.length > 1 && node.data[0].length > 1) {
-                    modes.push(
-                        { label: 'heatmap-2d', value: 'heatmap-grid' },
-                        { label: 'contour-2d', value: 'contour-grid' },
-                    );
-                }
-                if (node.data.length > 2 && node.data[0].length > 1) {
-                    modes.push({ label: 'heatmap-xyz', value: 'heatmap-xyz' });
-                    modes.push({ label: 'contour-xyz', value: 'contour-xyz' });
-                }
-            }
-
-            lines.push(`<div ${getAttributesForNode(node)}><div class="scanDataDiv">`);
-            if (data.length) {
-                lines.push(`<p>
-<label>
-<input type="checkbox" class="showPlotInput"${hidePlot ? '' : ' checked'} />
-Plot
-</label>
-<span class="modeSpan"${modes.length <= 1 ? ' hidden' : ''}>
-;
-<label class="modeLabel">
-mode: 
-<select class="modeSelect">`);
-
-                lines.push(...modes.map(mode => `<option value="${mode.value}">${mode.label}</option>`));
-                lines.push(`</select>
-</label>
-</span>
-<span class="axesSpan">`);
-
-                for (let i = 0; i < 3; i++) {
-                    const lineSelectionAttr = node.defaultAxes?.line ?
-                        ` data-line-selection="${node.defaultAxes.line[i]}"` :
-                        '';
-                    lines.push(`<span class="x${i} axisSpan">
-;
-<label class="x${i} dataLabel">
-<span class="x${i} dataAxisNameSpan"><var>x</var><sub>${i}</sub></span>:
-<select class="x${i} dataSelect"${lineSelectionAttr}>`);
-
-                    [...headers, '[extra]'].forEach((header, j) => {
-                        lines.push(`<option value="${j}">${getSanitizedString(header)}</option>`);
-                    });
-
-                    lines.push(`</select>
-</label>
-<span class="x${i} logSpan"${i === 0 ? ' hidden' : ''}>
-,
-<label class="x${i} logLabel">
-<input type="checkbox" class="x${i} logInput" />log
-</label>
-</span>
-</span>`);
-                }
-                lines.push(`</span></p>`);
-                lines.push(`<div class="graphDiv"></div>`);
-            }
-            lines.push(`</div></div>`);
-        } else if (node.type === 'unknown') {
-            if (preview.language !== SPEC_DATA_FILTER.language) {
-                lines.push(`<p ${getAttributesForNode(node)}><em>${getSanitizedString(node.kind)}</em> ${getSanitizedString(node.value)}</p>`);
-            }
-        }
-    }
-
-    preview.panel.webview.html = htmlHeader + lines.join('\n') + htmlFooter;
-}
-
-function getPlotlyTemplate(kind: vscode.ColorThemeKind, scope?: vscode.ConfigurationScope): Template {
-    const config = vscode.workspace.getConfiguration('spec-data.preview.plot', scope);
-    const colorscale = config.get<string>('colorScale', 'RdBu');
-    // const height = config.get<number>('height', 400);
-    const userDataTemplate = config.get<{ [key in ColorThemeKindLabel]?: NonNullable<Template['data']> }>('template.data', {});
-    const userLayoutTemplate = config.get<{ [key in ColorThemeKindLabel]?: NonNullable<Template['layout']> }>('template.layout', {});
-    const additionalDataTemplate: NonNullable<Template['data']> = {
-        heatmap: [{ colorscale }], contour: [{ colorscale }],
-    };
-
-    let colorLabel: ColorThemeKindLabel;
-    switch (kind) {
-        case vscode.ColorThemeKind.Light:
-            colorLabel = 'light';
-            break;
-        case vscode.ColorThemeKind.Dark:
-            colorLabel = 'dark';
-            break;
-        case vscode.ColorThemeKind.HighContrast:
-            colorLabel = 'highContrast';
-            break;
-        case vscode.ColorThemeKind.HighContrastLight:
-            colorLabel = 'highContrastLight';
-            break;
-        default:
-            // This case will not be hit. Return an empty template to satisfy the return type.
-            return {};
-    }
-
-    // Shallow merge the default template and user template.
-    const dataTemplate: NonNullable<Template['data']> =
-        colorLabel in userDataTemplate ?
-            { ...defaultDataTemplate[colorLabel], ...additionalDataTemplate, ...userDataTemplate[colorLabel] } :
-            { ...defaultDataTemplate[colorLabel], ...additionalDataTemplate };
-
-    const layoutTemplate: NonNullable<Template['layout']> =
-        colorLabel in userLayoutTemplate ?
-            { ...defaultLayoutTemplate[colorLabel], ...userLayoutTemplate[colorLabel] } :
-            defaultLayoutTemplate[colorLabel];
-    // { ...defaultLayoutTemplate[colorLabel], height, ...userLayoutTemplate[colorLabel] } :
-    // { ...defaultLayoutTemplate[colorLabel], height };
-
-    return { data: dataTemplate, layout: layoutTemplate };
-}
