@@ -391,16 +391,18 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
     // Required implementation of vscode.WebviewPanelSerializer.
     public async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: State): Promise<void> {
         if (!state || state.mode === undefined) {
-            const message = vscode.l10n.t('Failed to restore the preview content because the previous state is not recorded. This tab will be closed.');
-            return vscode.window.showErrorMessage(message, 'OK').then(() => panel.dispose());
+            const message = vscode.l10n.t('Failed to restore the preview content because the previous state is not recorded.');
+            const message2 = vscode.l10n.t('This tab will be closed.');
+            return vscode.window.showErrorMessage([message, message2].join(' '), 'OK').then(() => panel.dispose());
         } else if (state.mode === 'live' && this.livePreview) {
             // When a preview tab carried over form the previous session is
             // hidden behind another tab, deserialization is deferred until the
             // tab is focused. During that time, another live preview can be
             // created. In such cases, the deserialized preview will be closed
             // to avoid having multiple live previews.
-            const message = vscode.l10n.t('Another preview tab already exists. This tab will be closed.');
-            return vscode.window.showWarningMessage(message, 'OK').then(() => { panel.dispose(); });
+            const message = vscode.l10n.t('Another preview tab already exists.');
+            const message2 = vscode.l10n.t('This tab will be closed.');
+            return vscode.window.showWarningMessage([message, message2].join(' '), 'OK').then(() => { panel.dispose(); });
         }
 
         // Open the document without showing it in the editor. This triggers
@@ -411,8 +413,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         const parserResult = this.parserSessionMap.get(uri.toString());
 
         if (parserResult?.nodes === undefined) {
-            const message = vscode.l10n.t('Failed to parse file: "{0}". This tab will be closed.', vscode.workspace.asRelativePath(uri));
-            return vscode.window.showErrorMessage(message, 'OK').then(() => { panel.dispose(); });
+            const message = vscode.l10n.t('Failed to parse file "{0}".', vscode.workspace.asRelativePath(uri));
+            const message2 = vscode.l10n.t('This tab will be closed.');
+            return vscode.window.showErrorMessage([message, message2].join(' '), 'OK').then(() => { panel.dispose(); });
         }
 
         const { mode, enableMultipleSelection, enableRightAxis } = state;
@@ -499,7 +502,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         } else {
             // Else create a new webview panel.
             if (mode === 'locked' && parserResult?.nodes === undefined) {
-                const message = vscode.l10n.t('Failed to parse file: "{0}"', vscode.workspace.asRelativePath(uri));
+                const message = vscode.l10n.t('Failed to parse file "{0}".', vscode.workspace.asRelativePath(uri));
                 vscode.window.showErrorMessage(message);
                 return;
             }
