@@ -196,6 +196,16 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             const document = event.document;
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
                 this.runParserSession(document);
+
+                const config = vscode.workspace.getConfiguration('spec-data.preview', document);
+                if (config.get<string>('reloadOnUpdate', 'onSave') === 'onEdit') {
+                    for (const preview of this.previews) {
+                        if (preview.uri.toString() === document.uri.toString()) {
+                            const parserResult = this.parserSessionMap.get(document.uri.toString());
+                            preview.reloadContent(preview.uri, parserResult, true);
+                        }
+                    }
+                }
             }
         };
 
@@ -205,6 +215,22 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
                 this.parserSessionMap.delete(document.uri.toString());
                 this.diagnosticCollection.delete(document.uri);
+            }
+        };
+
+        /** Event handler triggered when a text document is saved. */
+        const textDocumentDidSaveListener = (document: vscode.TextDocument) => {
+            // console.log('Document saved: ', vscode.workspace.asRelativePath(document.uri));
+            if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
+                const config = vscode.workspace.getConfiguration('spec-data.preview', document);
+                if (config.get<string>('reloadOnUpdate', 'onSave') === 'onSave') {
+                    for (const preview of this.previews) {
+                        if (preview.uri.toString() === document.uri.toString()) {
+                            const parserResult = this.parserSessionMap.get(document.uri.toString());
+                            preview.reloadContent(preview.uri, parserResult, true);
+                        }
+                    }
+                }
             }
         };
 
@@ -345,6 +371,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             vscode.workspace.onDidOpenTextDocument(textDocumentDidOpenListener),
             vscode.workspace.onDidChangeTextDocument(textDocumentDidChangeListener),
             vscode.workspace.onDidCloseTextDocument(textDocumentDidCloseListener),
+            vscode.workspace.onDidSaveTextDocument(textDocumentDidSaveListener),
             vscode.window.onDidChangeActiveTextEditor(activeTextEditorChangeListener),
             vscode.window.onDidChangeTextEditorVisibleRanges(textEditorVisibleRangesChangeListener),
             vscode.window.onDidChangeActiveColorTheme(activeColorThemeChangeListener),
