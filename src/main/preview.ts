@@ -501,7 +501,7 @@ mode:
 <span class="x${i} dataAxisNameSpan"><var>x</var><sub>${i}</sub></span>:
 <select class="x${i} dataSelect"${lineSelectionAttr}>`);
 
-                            [...headers, '[extra]'].forEach((header, j) => {
+                            ['[extra]', ...headers].forEach((header, j) => {
                                 lines.push(`<option value="${j}">${sanitizedString(header)}</option>`);
                             });
 
