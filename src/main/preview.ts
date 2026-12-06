@@ -302,12 +302,12 @@ export class Preview {
             this.panel.iconPath = new vscode.ThemeIcon('graph-scatter');
         }
 
-        if (this.parserResult === undefined ||this.parserResult.nodes === undefined) {
+        if (this.parserResult === undefined || this.parserResult.nodes === undefined) {
             const actionMessage =
                 this.mode === 'editor' ?
-                // const commandStr = `<a href="command:workbench.action.reopenWithEditor">Reopen Editor With...</a>`;
-                `<a href="command:spec-data.reopenAsSource">${vscode.l10n.t('Reopen with Text Editor.')}</a>` : 
-                `<a href="command:spec-data.preview.showSource">${vscode.l10n.t('Show the source file.')}</a>`;
+                    // const commandStr = `<a href="command:workbench.action.reopenWithEditor">Reopen Editor With...</a>`;
+                    `<a href="command:spec-data.reopenAsSource">${vscode.l10n.t('Reopen with Text Editor.')}</a>` :
+                    `<a href="command:spec-data.preview.showSource">${vscode.l10n.t('Show the source file.')}</a>`;
 
             webview.options = { enableCommandUris: true, enableScripts: false };
             webview.html = `<!DOCTYPE html>
