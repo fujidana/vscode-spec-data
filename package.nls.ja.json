@@ -16,6 +16,7 @@
 	"configuration.spec-data.preview.retainContextWhenHidden.description": "非表示のプレビュータブの内容をメモリに保持するかどうかを制御します。このオプションを有効にすると、高いメモリオーバーヘッドが必要になることがあります。このオプションの変更は、すでに開いているプレビューには影響しません。",
 	"configuration.spec-data.preview.applyContentSecurityPolicy.description": "プレビューにコンテンツセキュリティポリシー (CSP) を適用します。これにより、悪意のあるソースファイルによるクロスサイトスクリプティングやデータインジェクション攻撃に対するセキュリティが強化されます。オプションが無効になっている場合、いくつかのPlotly.jsエラーを回避できる可能性があります。",
 	"configuration.spec-data.preview.autoLockGroup.description": "新しいエディターグループにプレビューが作成されたときに、エディターグループをロックします。ロックの仕組みについては `#workbench.editor.autoLockGroups#` を参照してください。",
+	"configuration.spec-data.preview.reloadOnUpdate.description": "ソースファイルが編集または保存されたときに、プレビューを再読み込みするかどうかを制御します。",
 	"configuration.spec-data.preview.plot.maximumNumberOfPlots.description": "プレビューの作成時に描画されるグラフの最大数。多数のプロットを描画すると、長い時間と膨大なメモリフットプリントが必要になることがあります。",
 	"configuration.spec-data.preview.plot.height.description": "ピクセル単位でのグラフの高さ。",
 	"configuration.spec-data.preview.plot.colorScale.description": "ヒートマップおよび等値線図 (コンタープロット) のカラースケール。",

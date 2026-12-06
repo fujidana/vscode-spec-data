@@ -379,7 +379,7 @@
 				"spec-data.preview.applyContentSecurityPolicy": {
 					"type": "boolean",
 					"default": true,
-					"scope": "resource",
+					"scope": "window",
 					"description": "%configuration.spec-data.preview.applyContentSecurityPolicy.description%",
 					"markdownDeprecationMessage": "**Deprecated**: This setting will be removed in a future release. The CSP will always be applied to the preview."
 				},
@@ -387,9 +387,20 @@
 					"type": "boolean",
 					"default": false,
 					"scope": "window",
-					"markdownDescription": "%configuration.spec-data.preview.autoLockGroup.description%",
+					"markdownDescription": "%configuration.spec-data.preview.autoLockGroup.description%"
+				},
+				"spec-data.preview.reloadOnUpdate": {
+					"type": "boolean",
+					"default": "onSave",
+					"enum": [
+						"onEdit",
+						"onSave",
+						"off"
+					],
+					"scope": "language-overridable",
+					"markdownDescription": "%configuration.spec-data.preview.reloadOnUpdate.description%",
 					"tags": [
-						"preview"
+						"experimental"
 					]
 				},
 				"spec-data.preview.plot.maximumNumberOfPlots": {
