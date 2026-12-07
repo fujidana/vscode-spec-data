@@ -108,9 +108,9 @@ async function main() {
 		],
 	});
 
-	const previewCtx = await esbuild.context({
+	const webviewCtx = await esbuild.context({
 		entryPoints: [
-			'src/preview/previewer.ts'
+			'src/webview/webview-main.ts'
 		],
 		bundle: false,
 		format: 'iife',
@@ -118,7 +118,7 @@ async function main() {
 		sourcemap: !production,
 		sourcesContent: false,
 		platform: 'browser',
-		outdir: 'dist/preview',
+		outdir: 'dist/webview',
 		// external: ['Plotly'],
 		logLevel: 'silent',
 
@@ -131,14 +131,14 @@ async function main() {
 		// await nodeCtx.watch();
 		// await webCtx.watch();
         // await previewCtx.watch();
-		await Promise.all([nodeCtx.watch(), webCtx.watch(), previewCtx.watch()]);
+		await Promise.all([nodeCtx.watch(), webCtx.watch(), webviewCtx.watch()]);
 	} else {
 		await nodeCtx.rebuild();
 		await nodeCtx.dispose();
 		await webCtx.rebuild();
 		await webCtx.dispose();
-        await previewCtx.rebuild();
-		await previewCtx.dispose();
+        await webviewCtx.rebuild();
+		await webviewCtx.dispose();
 	}
 }
 

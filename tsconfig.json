@@ -5,7 +5,7 @@
       "path": "./src/main/"
     },
     {
-      "path": "./src/preview/"
+      "path": "./src/webview/"
     }
   ]
 }
