@@ -143,6 +143,16 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             // console.log('Document opened: ', vscode.workspace.asRelativePath(document.uri));
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
                 this.runParserSession(document);
+
+                // Reload the content of the preview when the language ID is 
+                // manually changed. A newly opened document usually does not
+                // have corresponding previews.
+                for (const preview of Preview.previews) {
+                    if (preview.uri.toString() === document.uri.toString()) {
+                        const parserResult = this.parserSessionMap.get(document.uri.toString());
+                        preview.reloadContent(document.uri, parserResult);
+                    }
+                }
             }
         };
 
