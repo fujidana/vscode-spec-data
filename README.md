@@ -1,4 +1,4 @@
-# __spec__ Data File and CSV Extension for Visual Studio Code
+# VS Code Extension for __spec__ Data File, CSV, and Others
 
 <!-- markdownlint-disable line-length fenced-code-language -->
 

@@ -6,7 +6,26 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
 
 ## [Unreleased]
 
-- Support XYZ data (i.e., three-column data) in CSV files for heatmaps.
+## [2.7.0] -- 2026-12-07
+
+### Added
+
+- Enable to reload previews automatically when the source file is changed or saved. PR [#75](https://github.com/fujidana/vscode-spec-data/pull/75).
+  - Add `spec-data.preview.reloadOnUpdate` setting to control this feature.
+- Support XYZ data (i.e., three-column data) in CSV files for heatmaps. PR [#65](https://github.com/fujidana/vscode-spec-data/pull/65).
+
+### Changed
+
+- Restructure the code for better maintainability. PR [#68](https://github.com/fujidana/vscode-spec-data/pull/68), [#69](https://github.com/fujidana/vscode-spec-data/pull/69), [#76](https://github.com/fujidana/vscode-spec-data/pull/76).
+- Change the scope of `spec-data.preview.plot.enableMultipleSelection` and `spec-data.preview.plot.enableRightAxis` settings to language-overridable. PR [#71](https://github.com/fujidana/vscode-spec-data/pull/71).
+- Bump `plotly.js-cartesian-dist-min` dependency to 4.3.1.
+
+### Fixed
+
+- Fix an issue where preview panels do not dispose event handlers when being closed. This could cause memory leaks. PR [#70](https://github.com/fujidana/vscode-spec-data/pull/70).
+- Fix an issue where the preview was not properly re-initialized when switching language modes of the text editor while the preview panel was open. PR [#73](https://github.com/fujidana/vscode-spec-data/pull/73), [#78](https://github.com/fujidana/vscode-spec-data/pull/78).
+- Fix an issue where commands and editor actions are mistakenly executed on another window than the active one. PR [#74](https://github.com/fujidana/vscode-spec-data/pull/74).
+- Fix another minor issue related to the preview panel. PR [#77](https://github.com/fujidana/vscode-spec-data/pull/77).
 
 ## [2.6.1] -- 2026-11-18
 
@@ -28,7 +47,7 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
 - Change the webview panel ID from `spec-data.preview` to `spec-data.preview.panel`.
 - Bump `plotly.js-cartesian-dist-min` dependency to 4.1.2.
   - Plotly.js changed the behavior to parse color inputs. Extension users who has customized the graph appearance using the settings may be affected by this change. See Plotly.js's documents, [Specifying Colors in JavaScript](https://plotly.com/javascript/colors/) and [Migrating to Plotly.js v4 in JavaScript](https://plotly.com/javascript/guides/migrating-to-v4/#removed-color-inputs), for details.
-  - Hide the "Share Chart" button by default shown in the modebar because it is unavailable in VS Code's webview sandbox. Issue [#54](https://github.com/fujidana/vscode-spec-data/issues/54).
+  - Hide "Share Chart" button by default shown in the modebar because it is unavailable in VS Code's webview sandbox. Issue [#54](https://github.com/fujidana/vscode-spec-data/issues/54).
 
 ## [2.5.0] -- 2026-08-02
 
@@ -474,7 +493,8 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
   - _Open Preview_
   - _Open Preview to the Side_
 
-[Unreleased]: https://github.com/fujidana/vscode-spec-data/compare/v2.6.1...HEAD
+[Unreleased]: https://github.com/fujidana/vscode-spec-data/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/fujidana/vscode-spec-data/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/fujidana/vscode-spec-data/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/fujidana/vscode-spec-data/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/fujidana/vscode-spec-data/compare/v2.4.1...v2.5.0
