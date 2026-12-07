@@ -10,7 +10,7 @@
     ]
   },
   "files": [
-    "previewer.ts",
+    "webview-main.ts",
     "../types.ts"
   ]
 }

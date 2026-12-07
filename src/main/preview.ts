@@ -391,8 +391,8 @@ export class Preview {
     ${metaCspStr}
     <title>spec data Preview</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'preview', 'plotly-cartesian.min.js'))}" defer></script>
-    <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'preview', 'previewer.js'))}" defer></script>
+    <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'webview', 'plotly-cartesian.min.js'))}" defer></script>
+    <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'webview', 'webview-main.js'))}" defer></script>
 </head>
 <body>
 `;
