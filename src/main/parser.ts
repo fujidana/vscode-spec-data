@@ -62,9 +62,11 @@ interface FScanParameter {
 interface AxisIndexes { line?: [number, number, number] }
 
 export type ParserResult = ParserSuccess | ParserFailure | undefined;
+type ParserResultWOVersion = Omit<ParserSuccess, 'version'> | Omit<ParserFailure, 'version'> | undefined;
 
 interface ParserSuccess {
     language: SupportedLanguage;
+    version: number;
     nodes: Node[];
     diagnostics: vscode.Diagnostic[];
     foldingRanges?: vscode.FoldingRange[];
@@ -73,6 +75,7 @@ interface ParserSuccess {
 
 interface ParserFailure {
     language: string;
+    version: number;
     nodes: undefined;
     diagnostics: vscode.Diagnostic[];
     foldingRanges?: undefined;
@@ -87,7 +90,7 @@ interface ParserFailure {
  * @returns The result of parsing. If cancelled, return `undefined`.
  */
 export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: vscode.CancellationToken): ParserResult {
-    let parserResult: ParserResult;
+    let parserResult: ParserResultWOVersion;
     if (vscode.languages.match(SPEC_DATA_FILTER, document)) {
         parserResult = parseSpecDataContent(document.getText(), token);
     } else if (vscode.languages.match(CSV_COLUMN_FILTER, document)) {
@@ -111,14 +114,15 @@ export function parseDocument(document: vscode.TextDocument, diagnosticCollectio
     }
 
     // Update the diagnostics for the document unless parsing is cancelled.
-    if (parserResult !== undefined) {
+    if (parserResult === undefined) {
+        return undefined;
+    } else {
         diagnosticCollection.set(document.uri, parserResult.diagnostics);
+        return {version: document.version, ...parserResult };;
     }
-
-    return parserResult;
 }
 
-function parseSpecDataContent(text: string, token?: vscode.CancellationToken): ParserResult {
+function parseSpecDataContent(text: string, token?: vscode.CancellationToken): ParserResultWOVersion {
     const lines = text.split(/\n|\r\n/);
     const lineCount = lines.length;
     const language = SPEC_DATA_FILTER.language;
@@ -331,7 +335,7 @@ function parseSpecDataContent(text: string, token?: vscode.CancellationToken): P
  * - Fixed-width format using continuous whitespaces as a delimiter
  * - character-separated-values format using a horizontal tab, a whitespace, or a comma as a delimiter.
  */
-function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): ParserResult {
+function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): ParserResultWOVersion {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -595,7 +599,7 @@ function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.Can
     }
 }
 
-function parseDppmcaContent(text: string, token?: vscode.CancellationToken): ParserResult {
+function parseDppmcaContent(text: string, token?: vscode.CancellationToken): ParserResultWOVersion {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -658,7 +662,7 @@ function parseDppmcaContent(text: string, token?: vscode.CancellationToken): Par
  * @param token A cancellation token.
  * @returns The result of parsing. If cancelled, return `undefined`.
  */
-function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParserResult {
+function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParserResultWOVersion {
     if (token && token.isCancellationRequested === true) { return undefined; }
 
     const lines = text.split(/\n|\r\n/);

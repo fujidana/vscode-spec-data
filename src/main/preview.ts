@@ -377,9 +377,16 @@ export class Preview {
                 return `id="l${node.lineStart}" class="${node.type}"`;
             }
 
+            // Generate the HTML content for the webview.
+            // It seems that the webview is not updated and `DOMContentLoaded`
+            // is not fired when the HTML source is the same as previous.
+            // This can happen when the document is updated only in the 
+            // number of lines.
+            // To force the webview to update the document, the document 
+            // version is inserted in the <head> tag.
             const htmlHeader = `<!DOCTYPE html>
 <html lang="en">
-<head data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-language="${sanitizedString(this.parserResult.language)}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
+<head data-version="${this.parserResult.version}" data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-language="${sanitizedString(this.parserResult.language)}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
     <meta charset="UTF-8">
     ${metaCspStr}
     <title>spec data Preview</title>
