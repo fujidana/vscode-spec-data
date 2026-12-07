@@ -64,11 +64,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         const showSourceCallback = (..._args: unknown[]) => {
             const preview = Preview.activePreview;
             if (preview) {
-                const document = vscode.workspace.textDocuments.find(
-                    document => document.uri.toString() === preview.uri.toString()
-                );
-                if (document) {
-                    vscode.window.showTextDocument(document);
+                const editor = vscode.window.visibleTextEditors.find(editor => editor.document.uri.toString() === preview.uri.toString());
+                if (editor) {
+                    vscode.window.showTextDocument(editor.document, editor.viewColumn);
                 } else {
                     vscode.window.showTextDocument(preview.uri);
                 }
