@@ -11,117 +11,172 @@ interface PreviewOption {
 }
 
 export class Preview {
+    static previews: Preview[] = [];
     static extensionUri: vscode.Uri;
     static colorThemeKind: vscode.ColorThemeKind;
     static lastScrollPreviewTimeStamp = 0;
     static lastScrollEditorTimeStamp = 0;
 
-    readonly panel: vscode.WebviewPanel;
-    mode: 'live' | 'locked' | 'editor';
-    uri: vscode.Uri;
-    parserResult: ParserResult;
-    enableMultipleSelection: boolean;
-    enableRightAxis: boolean;
-    private readonly subscriptions: vscode.Disposable[] = [];
+    /** Returns the active (i.e., currently focused) preview, if it exists. */
+    public static get activePreview(): Preview | undefined {
+        return Preview.previews.find(preview => preview.panel.active);
+    }
 
     /**
-     * Return the source document of the preview, or undefined if the document is not open in the editor.
+     * Return the live (i.e., reused for selection) preview if it exists.
+     * If multiple live previews exist, return the first one found.
      */
+    public static get livePreview(): Preview | undefined {
+        return Preview.previews.find(preview => preview.mode === 'live');
+    }
+
+    readonly panel: vscode.WebviewPanel;
+    private _mode: 'live' | 'locked' | 'editor';
+    private _uri: vscode.Uri;
+    private _parserResult: ParserResult;
+    private _enableMultipleSelection: boolean;
+    private _enableRightAxis: boolean;
+    private readonly subscriptions: vscode.Disposable[] = [];
+
+    /** Returns the mode of the preview. */
+    public get mode(): Preview['_mode'] {
+        return this._mode;
+    }
+
+    /** Sets the mode of the preview and sends a message to the webview. */
+    public set mode(value: Preview['_mode']) {
+        if (this._mode === 'editor') {
+            if (value === 'live' || value === 'locked') {
+                vscode.window.showErrorMessage(vscode.l10n.t('The custom editor cannot be locked or unlocked.'));
+                return;
+            }
+        } else if (value === 'editor') {
+            vscode.window.showErrorMessage(vscode.l10n.t('The preview panel cannot be switched to the custom editor.'));
+            return;
+        }
+        
+        this.panel.webview.postMessage({
+            type: 'setMode',
+            mode: value,
+        } satisfies MessageToWebview);
+
+        const filePath = this.uri.path;
+        const fileBasename = filePath.substring(filePath.lastIndexOf('/') + 1);
+        if (value === 'live') {
+            this.panel.title = vscode.l10n.t('Preview {0}', fileBasename);
+        } else if (value === 'locked') {
+            this.panel.title = vscode.l10n.t('[Preview] {0}', fileBasename);
+        }
+
+        if (this.mode === 'editor') {
+            this.panel.iconPath = new vscode.ThemeIcon('graph-line');
+        } else {
+            this.panel.iconPath = new vscode.ThemeIcon('graph-scatter');
+        }
+
+        this._mode = value;
+    }
+
+    /** Returns the URI of the preview. */
+    public get uri(): vscode.Uri {
+        return this._uri;
+    }
+
+    /** Returns the parser result of the preview. */
+    public get parserResult(): ParserResult {
+        return this._parserResult;
+    }
+
+    /** Returns the multiple selection state of the preview. */
+    public get enableMultipleSelection(): boolean {
+        return this._enableMultipleSelection;
+    }
+
+    /** Sets the multiple selection state of the preview and sends a message to the webview. */
+    public set enableMultipleSelection(value: boolean) {
+        this.panel.webview.postMessage({
+            type: 'enableMultipleSelection',
+            flag: value
+        } satisfies MessageToWebview);
+
+        this._enableMultipleSelection = value;
+    }
+
+    /** Returns the right axis state of the preview. */
+    public get enableRightAxis(): boolean {
+        return this._enableRightAxis;
+    }
+
+    /** Sets the right axis state of the preview and sends a message to the webview. */
+    public set enableRightAxis(value: boolean) {
+        this.panel.webview.postMessage({
+            type: 'enableRightAxis',
+            flag: value
+        } satisfies MessageToWebview);
+
+        this._enableRightAxis = value;
+    }
+
+    /** Sends a message to the webview to enable or disable the editor scroll. Setter only. */
+    public set enableEditorScroll(value: boolean) {
+        this.panel.webview.postMessage({
+            type: 'enableEditorScroll',
+            flag: value,
+        } satisfies MessageToWebview);
+    }
+
+    /** Sends a message to the webview to set the smooth scrolling behavior. Setter only. */
+    public set smoothScrolling(value: boolean) {
+        this.panel.webview.postMessage({
+            type: 'setScrollBehavior',
+            value: value ? 'smooth' : 'auto'
+        } satisfies MessageToWebview);
+    }
+
+    /** Returns the source document of the preview, or undefined if the document is not open in the editor. */
     public get document(): vscode.TextDocument | undefined {
         return vscode.workspace.textDocuments.find(
             document => document.uri.toString() === this.uri.toString()
         );
     }
 
-    /**
-     * Returns the configuration scope of the preview source.
-     */
+    /** Returns the configuration scope based on the URI and language ID of the preview source. */
     public get configurationScope(): vscode.ConfigurationScope | undefined {
         return this.parserResult ? { languageId: this.parserResult.language, uri: this.uri } : undefined;
     }
 
     /**
-     * Returns the Plotly template for the current color theme kind and configuration scope.
-     */
-    public get plotlyTemplate(): Template {
-        const scope = this.configurationScope;
-        const config = vscode.workspace.getConfiguration('spec-data.preview.plot', scope);
-        const colorscale = config.get<string>('colorScale', 'RdBu');
-        // const height = config.get<number>('height', 400);
-        const userDataTemplate = config.get<{ [key in ColorThemeKindLabel]?: NonNullable<Template['data']> }>('template.data', {});
-        const userLayoutTemplate = config.get<{ [key in ColorThemeKindLabel]?: NonNullable<Template['layout']> }>('template.layout', {});
-        const additionalDataTemplate: NonNullable<Template['data']> = {
-            heatmap: [{ colorscale }], contour: [{ colorscale }],
-        };
-
-        let colorLabel: ColorThemeKindLabel;
-        switch (Preview.colorThemeKind) {
-            case vscode.ColorThemeKind.Light:
-                colorLabel = 'light';
-                break;
-            case vscode.ColorThemeKind.Dark:
-                colorLabel = 'dark';
-                break;
-            case vscode.ColorThemeKind.HighContrast:
-                colorLabel = 'highContrast';
-                break;
-            case vscode.ColorThemeKind.HighContrastLight:
-                colorLabel = 'highContrastLight';
-                break;
-            default:
-                // This case will not be hit. Return an empty template to satisfy the return type.
-                return {};
-        }
-
-        // Shallow merge the default template and user template.
-        const dataTemplate: NonNullable<Template['data']> =
-            colorLabel in userDataTemplate ?
-                { ...defaultDataTemplate[colorLabel], ...additionalDataTemplate, ...userDataTemplate[colorLabel] } :
-                { ...defaultDataTemplate[colorLabel], ...additionalDataTemplate };
-
-        const layoutTemplate: NonNullable<Template['layout']> =
-            colorLabel in userLayoutTemplate ?
-                { ...defaultLayoutTemplate[colorLabel], ...userLayoutTemplate[colorLabel] } :
-                defaultLayoutTemplate[colorLabel];
-        // { ...defaultLayoutTemplate[colorLabel], height, ...userLayoutTemplate[colorLabel] } :
-        // { ...defaultLayoutTemplate[colorLabel], height };
-
-        return { data: dataTemplate, layout: layoutTemplate };
-    }
-
-    /**
      * Creates a new preview.
      * @param panel The webview panel for the preview.
-     * @param container The container in which the preview will be added.
      * @param mode The mode of the preview.
      * @param uri The URI of the source file.
      * @param parserResult The result of parsing the source file.
      * @param previewOption The options for the preview.
      */
-    constructor(panel: vscode.WebviewPanel, container: Preview[], mode: Preview['mode'], uri: vscode.Uri, parserResult: ParserResult, previewOption?: PreviewOption) {
+    constructor(panel: vscode.WebviewPanel, mode: Preview['mode'], uri: vscode.Uri, parserResult: ParserResult, previewOption?: PreviewOption) {
         this.panel = panel;
-        this.mode = mode;
-        this.uri = uri;
-        this.parserResult = parserResult;
+        this._mode = mode;
+        this._uri = uri;
+        this._parserResult = parserResult;
 
         if (previewOption) {
-            this.enableMultipleSelection = previewOption.enableMultipleSelection;
-            this.enableRightAxis = previewOption.enableRightAxis;
+            this._enableMultipleSelection = previewOption.enableMultipleSelection;
+            this._enableRightAxis = previewOption.enableRightAxis;
         } else {
             const scope = this.configurationScope;
             const config = vscode.workspace.getConfiguration('spec-data.preview.plot', scope);
-            this.enableMultipleSelection = config.get<boolean>('enableMultipleSelection', false);
-            this.enableRightAxis = config.get<boolean>('enableRightAxis', false);
+            this._enableMultipleSelection = config.get<boolean>('enableMultipleSelection', false);
+            this._enableRightAxis = config.get<boolean>('enableRightAxis', false);
         }
 
-        container.push(this);
+        Preview.previews.push(this);
 
         this.panel.onDidDispose(() => {
             // console.log('Preview closed: ', vscode.workspace.asRelativePath(this.uri));
             // Remove the closed preview from the array.
-            const index = container.findIndex(previewInContainer => previewInContainer.panel === this.panel);
+            const index = Preview.previews.findIndex(previewInContainer => previewInContainer.panel === this.panel);
             if (index >= 0) {
-                container.splice(index, 1);
+                Preview.previews.splice(index, 1);
             }
             this.subscriptions.forEach(disposable => { disposable.dispose(); });
         }, null, this.subscriptions);
@@ -132,7 +187,7 @@ export class Preview {
 
             if (messageIn.type === 'scrollEditor') {
                 const now = Date.now();
-                if (now - Preview.lastScrollPreviewTimeStamp < 1500) {
+                if (now - Preview.lastScrollPreviewTimeStamp > 1500) {
                     // Ignore 'scrollEditor' message soon ( < 1.5 sec) after sending 'scrollPreview' command.
                     for (const editor of vscode.window.visibleTextEditors) {
                         if (editor.document.uri.toString() === this.uri.toString()) {
@@ -250,27 +305,21 @@ export class Preview {
                 const scope = this.configurationScope;
                 const config = vscode.workspace.getConfiguration('spec-data.preview', scope);
 
-                this.panel.webview.postMessage({
-                    type: 'setMode',
-                    mode: this.mode,
-                } satisfies MessageToWebview);
+                // Send the current mode to the webview and update the title
+                // and icon of the panel.
+                this.mode = this._mode;
 
-                this.panel.webview.postMessage({
-                    type: 'enableEditorScroll',
-                    flag: config.get<boolean>('scrollEditorWithPreview', true),
-                } satisfies MessageToWebview);
+                // Send the editor scroll setting to the webview.
+                this.enableEditorScroll = config.get<boolean>('scrollEditorWithPreview', true);
 
-                this.panel.webview.postMessage({
-                    type: 'setTemplate',
-                    template: this.plotlyTemplate,
-                    callback: 'newPlot',
-                } satisfies MessageToWebview);
+                // Send the template for the color scale to the webview and
+                // request the webview to render graphs.
+                this.applyPlotlyTemplate('newPlot');
 
-                this.panel.webview.postMessage({
-                    type: 'setScrollBehavior',
-                    value: config.get<boolean>('smoothScrolling', false) ? 'smooth' : 'auto'
-                } satisfies MessageToWebview);
+                // Send the smooth scrolling setting to the webview.
+                this.smoothScrolling = config.get<boolean>('smoothScrolling', false);
 
+                // Request the webview to restore the scroll position after a delay.
                 this.panel.webview.postMessage({
                     type: 'restoreScroll',
                     delay: true,
@@ -282,51 +331,34 @@ export class Preview {
     }
 
     /**
+     * Reloads the content of the preview with the given URI and parser result.
      */
-    public reloadContent(uri: vscode.Uri, parserResult: ParserResult, forcesReload = false): boolean {
-        // If the source URI is the same as the preview URI, do not reload.
-        if (!forcesReload && this.uri.toString() === uri.toString()) {
-            return false;
-        }
-
-        this.uri = uri;
-        this.parserResult = parserResult;
+    public reloadContent(uri: vscode.Uri, parserResult: ParserResult) {
+        this._uri = uri;
+        this._parserResult = parserResult;
 
         this.updateWebviewContent();
-        return true;
     }
-
-    //     public dispose(): void {
-    //     while(this.subscriptions.length > 0) {
-    //     const d = this.subscriptions.pop();
-    //     d?.dispose();
-    // }
-    // this.panel.dispose();
-    //     }
 
     private updateWebviewContent() {
         const webview = this.panel.webview;
-        const filePath = this.uri.path;
-        const fileBasename = filePath.substring(filePath.lastIndexOf('/') + 1);
 
-        if (this.mode === 'live') {
-            this.panel.title = vscode.l10n.t('Preview {0}', fileBasename);
-        } else if (this.mode === 'locked') {
-            this.panel.title = vscode.l10n.t('[Preview] {0}', fileBasename);
+        function sanitizedString(text: string) {
+            // const charactersReplacedWith = ['&amp;', '&lt;', '&gt;', '&quot;', '&#39;'];
+            // return text.replace(/[&<>"']/g, (match) => charactersReplacedWith['&<>"\''.indexOf(match)]);
+            return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
 
-        if (this.mode === 'editor') {
-            this.panel.iconPath = new vscode.ThemeIcon('graph-line');
-        } else {
-            this.panel.iconPath = new vscode.ThemeIcon('graph-scatter');
+        function attributesForNode(node: Node) {
+            return `id="l${node.lineStart}" class="${node.type}"`;
         }
 
         if (this.parserResult === undefined || this.parserResult.nodes === undefined) {
-            const actionMessage =
+            const commandStr =
                 this.mode === 'editor' ?
                     // const commandStr = `<a href="command:workbench.action.reopenWithEditor">Reopen Editor With...</a>`;
-                    `<a href="command:spec-data.reopenAsSource">${vscode.l10n.t('Reopen with Text Editor.')}</a>` :
-                    `<a href="command:spec-data.preview.showSource">${vscode.l10n.t('Show the source file.')}</a>`;
+                    `<a href="command:spec-data.reopenAsSource">${vscode.l10n.t('Reopen as Text')}</a>` :
+                    `<a href="command:spec-data.preview.showSource">${vscode.l10n.t('Show Source')}</a>`;
 
             webview.options = { enableCommandUris: true, enableScripts: false };
             webview.html = `<!DOCTYPE html>
@@ -335,14 +367,18 @@ export class Preview {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none';">
-    <title>Preview</title>
+    <title>spec data Preview (Failed to Parse)</title>
 </head>
 <body>
 <h2>${vscode.l10n.t('Failed to parse the file')}</h2>
-<p>${actionMessage}</p>
+<p>${sanitizedString(this.uri.path)}</p>
+<p>${vscode.l10n.t('Check and fix the source file. You can use \"{0}\" command to open it with the default text editor.', commandStr)}</p>
 </body>
 </html>`;
         } else {
+            // Previously the title and the icon of the panel were updated here
+            // but now they are updated in the mode setter.
+
             const nameLists: { [name: string]: string[] } = {};
             const mnemonicLists: { [name: string]: string[] } = {};
 
@@ -367,15 +403,6 @@ export class Preview {
                 ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src ${webview.cspSource}; connect-src ${webview.cspSource};">`
                 : '';
 
-            function sanitizedString(text: string) {
-                // const charactersReplacedWith = ['&amp;', '&lt;', '&gt;', '&quot;', '&#39;'];
-                // return text.replace(/[&<>"']/g, (match) => charactersReplacedWith['&<>"\''.indexOf(match)]);
-                return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-            }
-
-            function attributesForNode(node: Node) {
-                return `id="l${node.lineStart}" class="${node.type}"`;
-            }
 
             // Generate the HTML content for the webview.
             // It seems that the webview is not updated and `DOMContentLoaded`
@@ -535,6 +562,87 @@ mode:
 
             webview.options = { enableCommandUris: false, enableScripts: true };
             webview.html = htmlHeader + lines.join('\n') + htmlFooter;
+        }
+    }
+
+    /**
+     * Applies the Plotly template to the preview.
+     * @param callback The callback to use when applying the template.
+     */
+    public applyPlotlyTemplate(callback: 'newPlot' | 'relayout') {
+        const scope = this.configurationScope;
+        const config = vscode.workspace.getConfiguration('spec-data.preview.plot', scope);
+        const colorscale = config.get<string>('colorScale', 'RdBu');
+        // const height = config.get<number>('height', 400);
+        const userDataTemplate = config.get<{ [key in ColorThemeKindLabel]?: NonNullable<Template['data']> }>('template.data', {});
+        const userLayoutTemplate = config.get<{ [key in ColorThemeKindLabel]?: NonNullable<Template['layout']> }>('template.layout', {});
+        const additionalDataTemplate: NonNullable<Template['data']> = {
+            heatmap: [{ colorscale }], contour: [{ colorscale }],
+        };
+
+        let colorLabel: ColorThemeKindLabel;
+        switch (Preview.colorThemeKind) {
+            case vscode.ColorThemeKind.Light:
+                colorLabel = 'light';
+                break;
+            case vscode.ColorThemeKind.Dark:
+                colorLabel = 'dark';
+                break;
+            case vscode.ColorThemeKind.HighContrast:
+                colorLabel = 'highContrast';
+                break;
+            case vscode.ColorThemeKind.HighContrastLight:
+                colorLabel = 'highContrastLight';
+                break;
+            default:
+                // This case will not be hit. Return an empty template to satisfy the return type.
+                return {};
+        }
+
+        // Shallow merge the default template and user template.
+        const dataTemplate: NonNullable<Template['data']> =
+            colorLabel in userDataTemplate ?
+                { ...defaultDataTemplate[colorLabel], ...additionalDataTemplate, ...userDataTemplate[colorLabel] } :
+                { ...defaultDataTemplate[colorLabel], ...additionalDataTemplate };
+
+        const layoutTemplate: NonNullable<Template['layout']> =
+            colorLabel in userLayoutTemplate ?
+                { ...defaultLayoutTemplate[colorLabel], ...userLayoutTemplate[colorLabel] } :
+                defaultLayoutTemplate[colorLabel];
+        // { ...defaultLayoutTemplate[colorLabel], height, ...userLayoutTemplate[colorLabel] } :
+        // { ...defaultLayoutTemplate[colorLabel], height };
+
+        const template = { data: dataTemplate, layout: layoutTemplate };
+
+        this.panel.webview.postMessage({
+            type: 'setTemplate',
+            template: template,
+            callback: callback,
+        } satisfies MessageToWebview);
+    }
+
+    /**
+     * Scrolls the preview to the position corresponding to the specified line number in the source file.
+     * @param line The line number in the source file.
+     * @returns True if the scroll was successful, false otherwise.
+     */
+    public scrollToLine(line: number) {
+        // Find the first node that includes the top visible line in the editor.
+        // Note that not all nodes are expressed as HTML elements in the webview.
+        const node = this.parserResult?.nodes?.find(node => {
+            return (
+                node.lineEnd >= line &&
+                (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'scanData')
+            );
+        });
+        if (node) {
+            this.panel.webview.postMessage({
+                type: 'scrollPreview',
+                elementId: `l${node.lineStart}`,
+            } satisfies MessageToWebview);
+            return true;
+        } else {
+            return false;
         }
     }
 }
