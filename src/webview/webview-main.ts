@@ -162,7 +162,8 @@ const updateForShowPlotInput = function (index: number, scanDataDiv: HTMLDivElem
 
     if (modeSelects.length !== 1 || dataSelects.length !== 3 || logInputs.length !== 3) { return; }
 
-    [...modeSelects, ...dataSelects, ...logInputs].forEach(element => element.disabled = state.graphStates[index].hidden);
+    const flag = state.graphStates[index].hidden;
+    [...modeSelects, ...dataSelects, ...logInputs].forEach(element => element.disabled = flag);
 };
 
 /**
@@ -341,16 +342,21 @@ const showPlotInputChangeHandler = function (event: Event) {
         const graphDivs = scanDataDiv.getElementsByClassName('graphDiv') as HTMLCollectionOf<HTMLDivElement>;
         if (graphDivs.length !== 1) { return; }
 
-        // Update the state and related attributes of HTML elements according to the checkbox.
-        state.graphStates[i].hidden = !showPlotInput.checked;
-        updateForShowPlotInput(i, scanDataDiv);
-
         // Show or hide the plot according to the checkbox.
         if (showPlotInput.checked) {
+            graphDivs[0].hidden = false;
+            state.graphStates[i].hidden = false;
+
             updatePlotContent(i, scanDataDiv, 'newPlot');
         } else {
             Plotly.purge(graphDivs[0]);
+
+            graphDivs[0].hidden = true;
+            state.graphStates[i].hidden = true;
         }
+
+        // Update the state and related attributes of HTML elements according to the checkbox.
+        updateForShowPlotInput(i, scanDataDiv);
 
         // Save the current state.
         vscode.setState(state);
@@ -652,25 +658,6 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
         scrollsEditor = messageIn.flag;
     } else if (messageIn.type === 'setScrollBehavior') {
         document.documentElement.style.scrollBehavior = messageIn.value;
-    } else if (messageIn.type === 'restoreScroll') {
-        if (messageIn.delay) {
-            // TODO: restore the scroll position after Plotly draws all graphs (if possible).
-            // Plotly starts to draw graphs after "DOMContentLoaded" event is fired.
-            // Currently just a short delay is inserted before restoring the scroll position.
-
-            // // The delay time is calculated from the number of plots (`== !(hidesPlot)`).
-            // const delay = 0 + 50 * Object.entries(state.graphStates).filter(([occurance, graphState]) => {
-            //     return !(graphState?.hidden ?? Number(occurance) >= maximumPlots);
-            // }).length;
-
-            // The delay time is roughly estimated from the y-position.
-            const delay = state.scrollPosition[1] / 20 > 500 ? 500 : state.scrollPosition[1] / 20; // 1 sec or less
-            setTimeout(() => {
-                window.scrollTo({ left: state.scrollPosition[0], top: state.scrollPosition[1], behavior: 'instant' });
-            }, delay);
-        } else {
-            window.scrollTo({ left: state.scrollPosition[0], top: state.scrollPosition[1], behavior: 'instant' });
-        }
     }
 });
 
@@ -771,6 +758,7 @@ window.addEventListener('DOMContentLoaded', _event => {
 
         // Update the visibility and attributes of related input elements
         // according to the visibility of the plot.
+        graphDivs[0].hidden = state.graphStates[i].hidden;
         updateForShowPlotInput(i, scanDataDiv);
 
         // Update the visibility and attributes of related input elements
@@ -807,6 +795,15 @@ window.addEventListener('DOMContentLoaded', _event => {
     }
 
     vscode.setState(state);
+
+    // Restore the scroll position of the preview.
+    window.scrollTo({
+        left: state.scrollPosition[0],
+        top: state.scrollPosition[1],
+        behavior: 'instant',
+    });
+    // setTimeout(() => { window.scrollTo(scrollToOptions); }, delay);
+
 
     vscode.postMessage({
         type: 'contentLoaded',

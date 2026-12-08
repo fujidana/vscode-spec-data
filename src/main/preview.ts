@@ -312,18 +312,12 @@ export class Preview {
                 // Send the editor scroll setting to the webview.
                 this.enableEditorScroll = config.get<boolean>('scrollEditorWithPreview', true);
 
-                // Send the template for the color scale to the webview and
-                // request the webview to render graphs.
-                this.applyPlotlyTemplate('newPlot');
-
                 // Send the smooth scrolling setting to the webview.
                 this.smoothScrolling = config.get<boolean>('smoothScrolling', false);
 
-                // Request the webview to restore the scroll position after a delay.
-                this.panel.webview.postMessage({
-                    type: 'restoreScroll',
-                    delay: true,
-                } satisfies MessageToWebview);
+                // Send the template for the color scale to the webview and
+                // request the webview to render graphs.
+                this.applyPlotlyTemplate('newPlot');
             }
         }, null, this.subscriptions);
 
@@ -418,6 +412,11 @@ export class Preview {
     ${metaCspStr}
     <title>spec data Preview</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        .graphDiv {
+            height: ${plotHeight}px;
+        }
+    </style>
     <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'webview', 'plotly-cartesian.min.js'))}" defer></script>
     <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'webview', 'webview-main.js'))}" defer></script>
 </head>
