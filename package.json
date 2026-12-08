@@ -390,7 +390,7 @@
 					"markdownDescription": "%configuration.spec-data.preview.autoLockGroup.description%"
 				},
 				"spec-data.preview.reloadOnUpdate": {
-					"type": "boolean",
+					"type": "string",
 					"default": "onSave",
 					"enum": [
 						"onEdit",
