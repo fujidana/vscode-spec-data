@@ -6,6 +6,17 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
 
 ## [Unreleased]
 
+## [2.7.1] -- 2026-12-08
+
+### Changed
+
+- Improve preview rendering performance for files containing multiple plots and remove the delay previously needed for restoring scroll position. PR [#80](https://github.com/fujidana/vscode-spec-data/pull/80).
+- Bump `plotly.js-cartesian-dist-min` dependency to 4.3.1.
+
+### Fixed
+
+- Fix type of `spec-data.preview.reloadOnUpdate` setting, which was added in v2.7.0. PR [#79](https://github.com/fujidana/vscode-spec-data/pull/79).
+
 ## [2.7.0] -- 2026-12-07
 
 ### Added
@@ -18,7 +29,6 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
 
 - Restructure the code for better maintainability. PR [#68](https://github.com/fujidana/vscode-spec-data/pull/68), [#69](https://github.com/fujidana/vscode-spec-data/pull/69), [#76](https://github.com/fujidana/vscode-spec-data/pull/76).
 - Change the scope of `spec-data.preview.plot.enableMultipleSelection` and `spec-data.preview.plot.enableRightAxis` settings to language-overridable. PR [#71](https://github.com/fujidana/vscode-spec-data/pull/71).
-- Bump `plotly.js-cartesian-dist-min` dependency to 4.3.1.
 
 ### Fixed
 
@@ -493,7 +503,8 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
   - _Open Preview_
   - _Open Preview to the Side_
 
-[Unreleased]: https://github.com/fujidana/vscode-spec-data/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/fujidana/vscode-spec-data/compare/v2.7.1...HEAD
+[2.7.1]: https://github.com/fujidana/vscode-spec-data/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/fujidana/vscode-spec-data/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/fujidana/vscode-spec-data/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/fujidana/vscode-spec-data/compare/v2.5.0...v2.6.0

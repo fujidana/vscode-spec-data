@@ -53,7 +53,6 @@ export type MessageToWebview =
     | EnableRightAxisMessage
     | EnableEditorScrollMessage
     | SetScrollBehaviorMessage
-    | RestoreScrollMessage;
 
 interface SetModeMessage extends BaseMessage {
     type: 'setMode';
@@ -151,10 +150,6 @@ interface EnableEditorScrollMessage extends BaseMessage {
 interface SetScrollBehaviorMessage extends BaseMessage {
     type: 'setScrollBehavior';
     value: 'auto' | 'smooth';
-}
-interface RestoreScrollMessage extends BaseMessage {
-    type: 'restoreScroll';
-    delay: boolean;
 }
 
 export type MessageFromWebview =
