@@ -367,7 +367,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
 
     // Required implementation of vscode.WebviewPanelSerializer.
     public async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: State): Promise<void> {
-        if (!state || state.mode === undefined) {
+        if (!state || state.mode === 'editor') {
             const message = vscode.l10n.t('Failed to restore the preview content because the previous state is not recorded.');
             const message2 = vscode.l10n.t('This tab will be closed.');
             return vscode.window.showErrorMessage([message, message2].join(' '), 'OK').then(() => panel.dispose());
