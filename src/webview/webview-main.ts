@@ -35,13 +35,14 @@ const exportFormat = (
 
 let state = vscode.getState();
 if (state === undefined) {
+    const mode = (m => m === 'live' || m === 'locked' || m === 'editor' ? m : 'locked')(headDataset.mode);
     state = {
         template: undefined,
         tableStates: [],
         graphStates: [],
         sourceUri: headDataset.sourceUri ?? '',
         language: headDataset.language ?? '',
-        mode: undefined,
+        mode: mode,
         enableMultipleSelection: Boolean(parseInt(headDataset.enableMultipleSelection ?? '0')),
         enableRightAxis: Boolean(parseInt(headDataset.enableRightAxis ?? '0')),
         scrollPosition: [0, 0],

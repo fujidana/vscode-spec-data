@@ -28,7 +28,7 @@ export interface State {
     graphStates: GraphState[];
     sourceUri: string;
     language: string;
-    mode: 'live' | 'locked' | 'editor' | undefined; // undefined is only used as an initial value before the mode is set.
+    mode: 'live' | 'locked' | 'editor';
     enableMultipleSelection: boolean;
     enableRightAxis: boolean;
     scrollPosition: [number, number];

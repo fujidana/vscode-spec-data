@@ -60,21 +60,9 @@ export class Preview {
             mode: value,
         } satisfies MessageToWebview);
 
-        const filePath = this.uri.path;
-        const fileBasename = filePath.substring(filePath.lastIndexOf('/') + 1);
-        if (value === 'live') {
-            this.panel.title = vscode.l10n.t('Preview {0}', fileBasename);
-        } else if (value === 'locked') {
-            this.panel.title = vscode.l10n.t('[Preview] {0}', fileBasename);
-        }
-
-        if (this.mode === 'editor') {
-            this.panel.iconPath = new vscode.ThemeIcon('graph-line');
-        } else {
-            this.panel.iconPath = new vscode.ThemeIcon('graph-scatter');
-        }
-
         this._mode = value;
+
+        this.updatePanelTitleAndIcon();
     }
 
     /** Returns the URI of the preview. */
@@ -305,10 +293,6 @@ export class Preview {
                 const scope = this.configurationScope;
                 const config = vscode.workspace.getConfiguration('spec-data.preview', scope);
 
-                // Send the current mode to the webview and update the title
-                // and icon of the panel.
-                this.mode = this._mode;
-
                 // Send the editor scroll setting to the webview.
                 this.enableEditorScroll = config.get<boolean>('scrollEditorWithPreview', true);
 
@@ -334,6 +318,20 @@ export class Preview {
         this.updateWebviewContent();
     }
 
+    private updatePanelTitleAndIcon() {
+        const filePath = this.uri.path;
+        const fileBasename = filePath.substring(filePath.lastIndexOf('/') + 1);
+        if (this.mode === 'live') {
+            this.panel.title = vscode.l10n.t('Preview {0}', fileBasename);
+            this.panel.iconPath = new vscode.ThemeIcon('graph-scatter');
+        } else if (this.mode === 'locked') {
+            this.panel.title = vscode.l10n.t('[Preview] {0}', fileBasename);
+            this.panel.iconPath = new vscode.ThemeIcon('graph-scatter');
+        } else if (this.mode === 'editor') {
+            this.panel.iconPath = new vscode.ThemeIcon('graph-line');
+        }
+    }
+
     private updateWebviewContent() {
         const webview = this.panel.webview;
 
@@ -346,6 +344,8 @@ export class Preview {
         function attributesForNode(node: Node) {
             return `id="l${node.lineStart}" class="${node.type}"`;
         }
+
+        this.updatePanelTitleAndIcon();
 
         if (this.parseResult?.nodes === undefined) {
             const commandStr =
@@ -370,9 +370,6 @@ export class Preview {
 </body>
 </html>`;
         } else {
-            // Previously the title and the icon of the panel were updated here
-            // but now they are updated in the mode setter.
-
             const nameLists: { [name: string]: string[] } = {};
             const mnemonicLists: { [name: string]: string[] } = {};
 
@@ -407,7 +404,7 @@ export class Preview {
             // version is inserted in the <head> tag.
             const htmlHeader = `<!DOCTYPE html>
 <html lang="en">
-<head data-version="${this.parseResult.version}" data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-language="${sanitizedString(this.parseResult.language)}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
+<head data-version="${this.parseResult.version}" data-mode="${this.mode}" data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-language="${sanitizedString(this.parseResult.language)}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
     <meta charset="UTF-8">
     ${metaCspStr}
     <title>spec data Preview</title>
