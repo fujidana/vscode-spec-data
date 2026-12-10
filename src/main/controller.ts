@@ -439,8 +439,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             const livePreview = Preview.livePreview;
             // Update the content of the existing panel.
             // If the URI is not changed,, the content won't be updated.
-            const parserResult = this.parserSessionMap.get(livePreview.uri.toString());
-            livePreview.reloadContent(livePreview.uri, parserResult);
+            livePreview.reloadContent(uri, parserResult);
             livePreview.panel.reveal();
             return livePreview;
         } else {
