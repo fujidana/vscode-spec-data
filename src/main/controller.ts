@@ -369,8 +369,8 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
     public async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: State): Promise<void> {
         if (!state || state.mode === 'editor') {
             const message = vscode.l10n.t('Failed to restore the preview content because the previous state is not recorded.');
-            const message2 = vscode.l10n.t('This tab will be closed.');
-            return vscode.window.showErrorMessage([message, message2].join(' '), 'OK').then(() => panel.dispose());
+            const action = vscode.l10n.t('Close Preview');
+            return vscode.window.showErrorMessage(message, action).then(() => { panel.dispose(); });
         } else if (state.mode === 'live' && Preview.livePreview) {
             // When a preview tab carried over form the previous session is
             // hidden behind another tab, deserialization is deferred until the
@@ -378,26 +378,25 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             // created. In such cases, the deserialized preview will be closed
             // to avoid having multiple live previews.
             const message = vscode.l10n.t('Another preview tab already exists.');
-            const message2 = vscode.l10n.t('This tab will be closed.');
-            return vscode.window.showWarningMessage([message, message2].join(' '), 'OK').then(() => { panel.dispose(); });
+            const action = vscode.l10n.t('Close Preview');
+            return vscode.window.showWarningMessage(message, action).then(() => { panel.dispose(); });
         }
-
-        const { mode, enableMultipleSelection, enableRightAxis } = state;
 
         // Open the document without showing it in the editor. This triggers
         // `onDidOpenTextDocument` event and thus, the document is already parsed.
+        // This can fail if the source file is deleted or moved since the previous session.
         const uri = vscode.Uri.parse(state.sourceUri, true);
-        await vscode.workspace.openTextDocument(uri);
-
-        const nullableParseResult = this.parseResultMap.get(uri.toString());
-
-        if (mode === 'locked' && nullableParseResult?.nodes === undefined) {
-            const message = vscode.l10n.t('Failed to parse file "{0}".', vscode.workspace.asRelativePath(uri));
-            const message2 = vscode.l10n.t('This tab will be closed.');
-            return vscode.window.showErrorMessage([message, message2].join(' '), 'OK').then(() => { panel.dispose(); });
+        try {
+            await vscode.workspace.openTextDocument(uri);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            const action = vscode.l10n.t('Close Preview');
+            return vscode.window.showErrorMessage(message, action).then(() => { panel.dispose(); });
         }
 
         // Show preview on a provided webview panel.
+        const { mode, enableMultipleSelection, enableRightAxis } = state;
+        const nullableParseResult = this.parseResultMap.get(uri.toString());
         new Preview(panel, mode, uri, nullableParseResult, { enableMultipleSelection, enableRightAxis });
         return;
     }
@@ -424,16 +423,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             livePreview.panel.reveal();
             return livePreview;
         } else {
-            // Else create a new panel.
-            if (mode === 'locked' && nullableParseResult?.nodes === undefined) {
-                const message = vscode.l10n.t('Failed to parse file "{0}".', vscode.workspace.asRelativePath(uri));
-                vscode.window.showErrorMessage(message);
-                return;
-            }
-
+            // Else create a webview panel and show the preview on.
             const config = vscode.workspace.getConfiguration('spec-data.preview');
 
-            // Create a webview panel and show the preview on.
             const panel = vscode.window.createWebviewPanel(
                 'spec-data.preview.panel',
                 'Preview spec data',
