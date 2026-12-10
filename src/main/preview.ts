@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { Template } from 'plotly.js';
 
 import { defaultDataTemplate, defaultLayoutTemplate, type ColorThemeKindLabel } from './template';
-import { SPEC_DATA_FILTER, type ParserResult, type Node } from './parser';
+import { SPEC_DATA_FILTER, type ParseResult, type Node } from './parser';
 import type { GraphMode, MessageFromWebview, MessageToWebview } from '../types';
 
 interface PreviewOption {
@@ -33,7 +33,7 @@ export class Preview {
     readonly panel: vscode.WebviewPanel;
     private _mode: 'live' | 'locked' | 'editor';
     private _uri: vscode.Uri;
-    private _parserResult: ParserResult;
+    private _parseResult: ParseResult | undefined;
     private _enableMultipleSelection: boolean;
     private _enableRightAxis: boolean;
     private readonly subscriptions: vscode.Disposable[] = [];
@@ -54,7 +54,7 @@ export class Preview {
             vscode.window.showErrorMessage(vscode.l10n.t('The preview panel cannot be switched to the custom editor.'));
             return;
         }
-        
+
         this.panel.webview.postMessage({
             type: 'setMode',
             mode: value,
@@ -83,8 +83,8 @@ export class Preview {
     }
 
     /** Returns the parser result of the preview. */
-    public get parserResult(): ParserResult {
-        return this._parserResult;
+    public get parseResult(): ParseResult | undefined {
+        return this._parseResult;
     }
 
     /** Returns the multiple selection state of the preview. */
@@ -133,16 +133,16 @@ export class Preview {
         } satisfies MessageToWebview);
     }
 
-    /** Returns the source document of the preview, or undefined if the document is not open in the editor. */
-    public get document(): vscode.TextDocument | undefined {
-        return vscode.workspace.textDocuments.find(
-            document => document.uri.toString() === this.uri.toString()
-        );
-    }
+    // /** Returns the source document of the preview, or undefined if the document is not open in the editor. */
+    // public get document(): vscode.TextDocument | undefined {
+    //     return vscode.workspace.textDocuments.find(
+    //         document => document.uri.toString() === this.uri.toString()
+    //     );
+    // }
 
     /** Returns the configuration scope based on the URI and language ID of the preview source. */
     public get configurationScope(): vscode.ConfigurationScope | undefined {
-        return this.parserResult ? { languageId: this.parserResult.language, uri: this.uri } : undefined;
+        return this.parseResult ? { languageId: this.parseResult.language, uri: this.uri } : undefined;
     }
 
     /**
@@ -150,14 +150,14 @@ export class Preview {
      * @param panel The webview panel for the preview.
      * @param mode The mode of the preview.
      * @param uri The URI of the source file.
-     * @param parserResult The result of parsing the source file.
+     * @param parseResult The result of parsing the source file.
      * @param previewOption The options for the preview.
      */
-    constructor(panel: vscode.WebviewPanel, mode: Preview['mode'], uri: vscode.Uri, parserResult: ParserResult, previewOption?: PreviewOption) {
+    constructor(panel: vscode.WebviewPanel, mode: Preview['mode'], uri: vscode.Uri, parseResult: ParseResult | undefined, previewOption?: PreviewOption) {
         this.panel = panel;
         this._mode = mode;
         this._uri = uri;
-        this._parserResult = parserResult;
+        this._parseResult = parseResult;
 
         if (previewOption) {
             this._enableMultipleSelection = previewOption.enableMultipleSelection;
@@ -182,8 +182,8 @@ export class Preview {
         }, null, this.subscriptions);
 
         this.panel.webview.onDidReceiveMessage((messageIn: MessageFromWebview) => {
-            // Do nothing if the parser has failed.
-            if (this.parserResult?.nodes === undefined) { return; }
+            // Do nothing if the parsing fails.
+            if (this.parseResult?.nodes === undefined) { return; }
 
             if (messageIn.type === 'scrollEditor') {
                 const now = Date.now();
@@ -198,7 +198,7 @@ export class Preview {
                 }
             } else if (messageIn.type === 'requestData') {
                 let index = 0;
-                const node = this.parserResult.nodes.find(node => node.type === 'scanData' && index++ === messageIn.graphNumber);
+                const node = this.parseResult.nodes.find(node => node.type === 'scanData' && index++ === messageIn.graphNumber);
                 if (node && node.type === 'scanData' && node.data.length) {
                     if (messageIn.plotType === 'line') {
                         // Send back the selected data for line plot.
@@ -327,9 +327,9 @@ export class Preview {
     /**
      * Reloads the content of the preview with the given URI and parser result.
      */
-    public reloadContent(uri: vscode.Uri, parserResult: ParserResult) {
+    public reloadContent(uri: vscode.Uri, parseResult: ParseResult | undefined) {
         this._uri = uri;
-        this._parserResult = parserResult;
+        this._parseResult = parseResult;
 
         this.updateWebviewContent();
     }
@@ -347,7 +347,7 @@ export class Preview {
             return `id="l${node.lineStart}" class="${node.type}"`;
         }
 
-        if (this.parserResult === undefined || this.parserResult.nodes === undefined) {
+        if (this.parseResult?.nodes === undefined) {
             const commandStr =
                 this.mode === 'editor' ?
                     // const commandStr = `<a href="command:workbench.action.reopenWithEditor">Reopen Editor With...</a>`;
@@ -407,7 +407,7 @@ export class Preview {
             // version is inserted in the <head> tag.
             const htmlHeader = `<!DOCTYPE html>
 <html lang="en">
-<head data-version="${this.parserResult.version}" data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-language="${sanitizedString(this.parserResult.language)}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
+<head data-version="${this.parseResult.version}" data-plot-height="${Number(plotHeight)}" data-source-uri="${this.uri.toString()}" data-language="${sanitizedString(this.parseResult.language)}" data-enable-multiple-selection="${Number(this.enableMultipleSelection)}" data-enable-right-axis="${Number(this.enableRightAxis)}" data-plot-export-format="${exportFormat}">
     <meta charset="UTF-8">
     ${metaCspStr}
     <title>spec data Preview</title>
@@ -429,7 +429,7 @@ export class Preview {
             const lines: string[] = [];
             let scanDataCount = 0;
 
-            for (const node of this.parserResult.nodes) {
+            for (const node of this.parseResult.nodes) {
                 if (node.type === 'file') {
                     lines.push(`<h1 ${attributesForNode(node)}>${sanitizedString(node.value)}</h1>`);
                 } else if (node.type === 'date') {
@@ -553,7 +553,7 @@ mode:
                     }
                     lines.push(`</div></div>`);
                 } else if (node.type === 'unknown') {
-                    if (this.parserResult.language !== SPEC_DATA_FILTER.language) {
+                    if (this.parseResult.language !== SPEC_DATA_FILTER.language) {
                         lines.push(`<p ${attributesForNode(node)}><em>${sanitizedString(node.kind)}</em> ${sanitizedString(node.value)}</p>`);
                     }
                 }
@@ -628,7 +628,7 @@ mode:
     public scrollToLine(line: number) {
         // Find the first node that includes the top visible line in the editor.
         // Note that not all nodes are expressed as HTML elements in the webview.
-        const node = this.parserResult?.nodes?.find(node => {
+        const node = this.parseResult?.nodes?.find(node => {
             return (
                 node.lineEnd >= line &&
                 (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'scanData')
