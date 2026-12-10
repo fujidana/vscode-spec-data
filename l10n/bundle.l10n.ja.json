@@ -24,7 +24,6 @@
   "Failed to find an active editor.": "アクティブなエディターが見つかりませんでした。",
   "Failed to find an active preview.": "アクティブなプレビューが見つかりませんでした。",
   "Failed to restore the preview content because the previous state is not recorded.": "以前の状態が記録されていないため、プレビューの内容を復元できませんでした。",
-  "This tab will be closed.": "このタブを閉じます。",
-  "Another preview tab already exists.": "別のプレビュータブが既に存在します。",
-  "Failed to parse file \"{0}\".": "ファイル \"{0}\" の解析に失敗しました。"
+  "Close Preview": "プレビューを閉じる",
+  "Another preview tab already exists.": "別のプレビュータブが既に存在します。"
 }
