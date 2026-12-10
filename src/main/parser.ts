@@ -61,10 +61,10 @@ interface FScanParameter {
 
 interface AxisIndexes { line?: [number, number, number] }
 
-export type ParserResult = ParserSuccess | ParserFailure | undefined;
-type ParserResultWOVersion = Omit<ParserSuccess, 'version'> | Omit<ParserFailure, 'version'> | undefined;
+export type ParseResult = ParseSuccess | ParseFailure;
+type ParseResultWOVersion = Omit<ParseSuccess, 'version'> | Omit<ParseFailure, 'version'>;
 
-interface ParserSuccess {
+interface ParseSuccess {
     language: SupportedLanguage;
     version: number;
     nodes: Node[];
@@ -73,7 +73,7 @@ interface ParserSuccess {
     documentSymbols?: vscode.DocumentSymbol[];
 }
 
-interface ParserFailure {
+interface ParseFailure {
     language: string;
     version: number;
     nodes: undefined;
@@ -89,40 +89,46 @@ interface ParserFailure {
  * @param token A cancellation token.
  * @returns The result of parsing. If cancelled, return `undefined`.
  */
-export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: vscode.CancellationToken): ParserResult {
-    let parserResult: ParserResultWOVersion;
+export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token: vscode.CancellationToken): ParseResult | undefined;
+export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: undefined): ParseResult;
+export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token: vscode.CancellationToken | undefined): ParseResult | undefined;
+export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: vscode.CancellationToken): ParseResult | undefined {
+    let parseResult: ParseResultWOVersion | undefined;
     if (vscode.languages.match(SPEC_DATA_FILTER, document)) {
-        parserResult = parseSpecDataContent(document.getText(), token);
+        parseResult = parseSpecDataContent(document.getText(), token);
     } else if (vscode.languages.match(CSV_COLUMN_FILTER, document)) {
-        parserResult = parseCsvContent(document.getText(), CSV_COLUMN_FILTER.language, token);
+        parseResult = parseCsvContent(document.getText(), CSV_COLUMN_FILTER.language, token);
     } else if (vscode.languages.match(CSV_ROW_FILTER, document)) {
-        parserResult = parseCsvContent(document.getText(), CSV_ROW_FILTER.language, token);
+        parseResult = parseCsvContent(document.getText(), CSV_ROW_FILTER.language, token);
     } else if (vscode.languages.match(CSV_FILTER, document)) {
-        parserResult = parseCsvContent(document.getText(), CSV_FILTER.language, token);
+        parseResult = parseCsvContent(document.getText(), CSV_FILTER.language, token);
     } else if (vscode.languages.match(TSV_FILTER, document)) {
-        parserResult = parseCsvContent(document.getText(), TSV_FILTER.language, token);
+        parseResult = parseCsvContent(document.getText(), TSV_FILTER.language, token);
     } else if (vscode.languages.match(DPPMCA_FILTER, document)) {
-        parserResult = parseDppmcaContent(document.getText(), token);
+        parseResult = parseDppmcaContent(document.getText(), token);
     } else if (vscode.languages.match(CHIPLOT_FILTER, document)) {
-        parserResult = parseChiplotContent(document.getText(), token);
+        parseResult = parseChiplotContent(document.getText(), token);
     } else {
         const diagnostics = [new vscode.Diagnostic(
             new vscode.Range(0, 0, 0, 0),
             vscode.l10n.t('Unsupported language: {0}.', document.languageId),
         )];
-        parserResult = { language: document.languageId, nodes: undefined, diagnostics };
+        parseResult = { language: document.languageId, nodes: undefined, diagnostics };
     }
 
     // Update the diagnostics for the document unless parsing is cancelled.
-    if (parserResult === undefined) {
+    if (parseResult === undefined) {
         return undefined;
     } else {
-        diagnosticCollection.set(document.uri, parserResult.diagnostics);
-        return {version: document.version, ...parserResult };;
+        diagnosticCollection.set(document.uri, parseResult.diagnostics);
+        return {version: document.version, ...parseResult };;
     }
 }
 
-function parseSpecDataContent(text: string, token?: vscode.CancellationToken): ParserResultWOVersion {
+function parseSpecDataContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+function parseSpecDataContent(text: string, token?: undefined): ParseResultWOVersion;
+function parseSpecDataContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+function parseSpecDataContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     const lines = text.split(/\n|\r\n/);
     const lineCount = lines.length;
     const language = SPEC_DATA_FILTER.language;
@@ -335,7 +341,10 @@ function parseSpecDataContent(text: string, token?: vscode.CancellationToken): P
  * - Fixed-width format using continuous whitespaces as a delimiter
  * - character-separated-values format using a horizontal tab, a whitespace, or a comma as a delimiter.
  */
-function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): ParserResultWOVersion {
+function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+function parseCsvContent(text: string, language: CsvLanguage, token?: undefined): ParseResultWOVersion;
+function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -599,7 +608,10 @@ function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.Can
     }
 }
 
-function parseDppmcaContent(text: string, token?: vscode.CancellationToken): ParserResultWOVersion {
+function parseDppmcaContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+function parseDppmcaContent(text: string, token?: undefined): ParseResultWOVersion;
+function parseDppmcaContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+function parseDppmcaContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -662,7 +674,10 @@ function parseDppmcaContent(text: string, token?: vscode.CancellationToken): Par
  * @param token A cancellation token.
  * @returns The result of parsing. If cancelled, return `undefined`.
  */
-function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParserResultWOVersion {
+function parseChiplotContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+function parseChiplotContent(text: string, token?: undefined): ParseResultWOVersion;
+function parseChiplotContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     if (token && token.isCancellationRequested === true) { return undefined; }
 
     const lines = text.split(/\n|\r\n/);

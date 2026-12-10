@@ -1,18 +1,12 @@
 import * as vscode from 'vscode';
 
-import { parseDocument, SPEC_DATA_FILTER, DPPMCA_FILTER, DOCUMENT_SELECTOR, type ParserResult } from './parser';
+import { parseDocument, SPEC_DATA_FILTER, DPPMCA_FILTER, DOCUMENT_SELECTOR, type ParseResult } from './parser';
 import { Preview } from './preview';
 import type { State } from '../types';
 
-// interface ParserSession {
-//     promise: Promise<ParserResult>;
-//     tokenSource: vscode.CancellationTokenSource | undefined;
-// }
-type ParserSession = ParserResult;
-
 /** Main controller class. */
 export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentSymbolProvider, vscode.CustomTextEditorProvider, vscode.WebviewPanelSerializer<State> {
-    private readonly parserSessionMap: Map<string, ParserSession> = new Map();
+    private readonly parseResultMap: Map<string, ParseResult> = new Map();
     private readonly diagnosticCollection = vscode.languages.createDiagnosticCollection('spec-data');
 
     private scrollsPreviewWithEditor: boolean;
@@ -89,8 +83,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         const refreshPreviewCallback = (..._args: unknown[]) => {
             const preview = Preview.activePreview;
             if (preview) {
-                const parserResult = this.parserSessionMap.get(preview.uri.toString());
-                preview.reloadContent(preview.uri, parserResult);
+                const uri = preview.uri;
+                const nullableParseResult = this.parseResultMap.get(uri.toString());
+                preview.reloadContent(uri, nullableParseResult);
             } else {
                 vscode.window.showErrorMessage(vscode.l10n.t('Failed to find an active preview.'));
             }
@@ -138,19 +133,24 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event handler triggered when a text document is opened. Also fired when the language ID is manually changed. */
+        /**
+         * Event handler triggered when a text document is opened.
+         * Also fired when the language ID is manually changed.
+         * */
         const textDocumentDidOpenListener = (document: vscode.TextDocument) => {
             // console.log('Document opened: ', vscode.workspace.asRelativePath(document.uri));
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
-                this.runParserSession(document);
+                const uri = document.uri;
+                const parseResult = parseDocument(document, this.diagnosticCollection);
+                this.parseResultMap.set(uri.toString(), parseResult);
 
                 // Reload the content of the preview when the language ID is 
                 // manually changed. A newly opened document usually does not
-                // have corresponding previews.
+                // have corresponding previews and thus the following code is
+                // not executed in that case.
                 for (const preview of Preview.previews) {
-                    if (preview.uri.toString() === document.uri.toString()) {
-                        const parserResult = this.parserSessionMap.get(document.uri.toString());
-                        preview.reloadContent(document.uri, parserResult);
+                    if (preview.uri.toString() === uri.toString()) {
+                        preview.reloadContent(uri, parseResult);
                     }
                 }
             }
@@ -160,26 +160,30 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         const textDocumentDidChangeListener = (event: vscode.TextDocumentChangeEvent) => {
             // console.log('Document changed: ', vscode.workspace.asRelativePath(event.document.uri));
             const document = event.document;
+            const uri = document.uri;
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
-                this.runParserSession(document);
+                const parseResult = parseDocument(document, this.diagnosticCollection);
+                this.parseResultMap.set(uri.toString(), parseResult);
 
                 const config = vscode.workspace.getConfiguration('spec-data.preview', document);
                 if (config.get<string>('reloadOnUpdate', 'onSave') === 'onEdit') {
                     for (const preview of Preview.previews) {
-                        if (preview.uri.toString() === document.uri.toString()) {
-                            const parserResult = this.parserSessionMap.get(document.uri.toString());
-                            preview.reloadContent(document.uri, parserResult);
+                        if (preview.uri.toString() === uri.toString()) {
+                            preview.reloadContent(uri, parseResult);
                         }
                     }
                 }
             }
         };
 
-        /** Event handler triggered when a text document is closed. Also fired when the language ID is manually changed. */
+        /**
+         * Event handler triggered when a text document is closed. 
+         * Also fired when the language ID is manually changed.
+         * */
         const textDocumentDidCloseListener = (document: vscode.TextDocument) => {
             // console.log('Document closed: ', vscode.workspace.asRelativePath(document.uri));
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
-                this.parserSessionMap.delete(document.uri.toString());
+                this.parseResultMap.delete(document.uri.toString());
                 this.diagnosticCollection.delete(document.uri);
             }
         };
@@ -190,10 +194,13 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
                 const config = vscode.workspace.getConfiguration('spec-data.preview', document);
                 if (config.get<string>('reloadOnUpdate', 'onSave') === 'onSave') {
+                    const uri = document.uri;
                     for (const preview of Preview.previews) {
-                        if (preview.uri.toString() === document.uri.toString()) {
-                            const parserResult = this.parserSessionMap.get(document.uri.toString());
-                            preview.reloadContent(document.uri, parserResult);
+                        if (preview.uri.toString() === uri.toString()) {
+                            // Fetch a parse result from the map instead of
+                            // reusing that stored in the preview object.
+                            const nullableParseResult = this.parseResultMap.get(uri.toString());
+                            preview.reloadContent(uri, nullableParseResult);
                         }
                     }
                 }
@@ -208,8 +215,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                 // If the source URI is the same as the preview URI, do not reload.
                 if (editor.document.uri.toString() === livePreview.uri.toString()) { return; }
 
-                const parserResult = this.parserSessionMap.get(editor.document.uri.toString());
-                livePreview.reloadContent(editor.document.uri, parserResult);
+                const uri = editor.document.uri;
+                const nullableParseResult = this.parseResultMap.get(uri.toString());
+                livePreview.reloadContent(uri, nullableParseResult);
             }
         };
 
@@ -285,7 +293,8 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         // the extension supports.
         for (const document of vscode.workspace.textDocuments) {
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
-                this.runParserSession(document);
+                const parseResult = parseDocument(document, this.diagnosticCollection);
+                this.parseResultMap.set(document.uri.toString(), parseResult);
             }
         }
 
@@ -332,16 +341,14 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
     public provideFoldingRanges(document: vscode.TextDocument, _context: vscode.FoldingContext, token: vscode.CancellationToken): vscode.ProviderResult<vscode.FoldingRange[]> {
         if (token.isCancellationRequested) { return; }
 
-        return this.parserSessionMap.get(document.uri.toString())?.foldingRanges;
-        // return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.foldingRanges);
+        return this.parseResultMap.get(document.uri.toString())?.foldingRanges;
     }
 
     // Required implementation of vscode.DocumentSymbolProvider.
     public provideDocumentSymbols(document: vscode.TextDocument, token: vscode.CancellationToken): vscode.ProviderResult<vscode.SymbolInformation[] | vscode.DocumentSymbol[]> {
         if (token.isCancellationRequested) { return; }
 
-        return this.parserSessionMap.get(document.uri.toString())?.documentSymbols;
-        // return this.parserSessionMap.get(document.uri.toString())?.promise.then(result => result?.documentSymbols);
+        return this.parseResultMap.get(document.uri.toString())?.documentSymbols;
     }
 
     // Required implementation of vscode.CustomTextEditorProvider.
@@ -349,13 +356,13 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         // console.log('Resolving custom editor for document: ', vscode.workspace.asRelativePath(document.uri));
         if (token.isCancellationRequested) { return; }
 
-        // It appears that this method is called after `onDidOpenTextDocument`
-        // event and thus, the document is already parsed.
-        // const parserResult = await this.parserSessionMap.get(document.uri.toString())?.promise;
-        const parserResult = this.parserSessionMap.get(document.uri.toString());
+        // It appears that `resolveCustomTextEditor` method is called after
+        // `onDidOpenTextDocument` event and thus, the document is already parsed.
+        const uri = document.uri;
+        const nullableParseResult = this.parseResultMap.get(uri.toString());
 
-        // Show the preview.
-        new Preview(panel, 'editor', document.uri, parserResult);
+        // Show preview on a provided webview panel.
+        new Preview(panel, 'editor', uri, nullableParseResult);
     }
 
     // Required implementation of vscode.WebviewPanelSerializer.
@@ -375,49 +382,24 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             return vscode.window.showWarningMessage([message, message2].join(' '), 'OK').then(() => { panel.dispose(); });
         }
 
+        const { mode, enableMultipleSelection, enableRightAxis } = state;
+
         // Open the document without showing it in the editor. This triggers
-        // the `onDidOpenTextDocument` event and thus, a parser session is
-        // created.
+        // `onDidOpenTextDocument` event and thus, the document is already parsed.
         const uri = vscode.Uri.parse(state.sourceUri, true);
         await vscode.workspace.openTextDocument(uri);
-        const parserResult = this.parserSessionMap.get(uri.toString());
 
-        if (parserResult?.nodes === undefined) {
+        const nullableParseResult = this.parseResultMap.get(uri.toString());
+
+        if (mode === 'locked' && nullableParseResult?.nodes === undefined) {
             const message = vscode.l10n.t('Failed to parse file "{0}".', vscode.workspace.asRelativePath(uri));
             const message2 = vscode.l10n.t('This tab will be closed.');
             return vscode.window.showErrorMessage([message, message2].join(' '), 'OK').then(() => { panel.dispose(); });
         }
 
-        const { mode, enableMultipleSelection, enableRightAxis } = state;
-
-        new Preview(panel, mode, uri, parserResult, { enableMultipleSelection, enableRightAxis });
+        // Show preview on a provided webview panel.
+        new Preview(panel, mode, uri, nullableParseResult, { enableMultipleSelection, enableRightAxis });
         return;
-    }
-
-    /**
-     * Parse the document content.
-     * Cancellation token is integrated.
-     */
-    private runParserSession(document: vscode.TextDocument): void {
-        const uriString = document.uri.toString();
-
-        // // Create a new update session.
-        // const tokenSource = new vscode.CancellationTokenSource();
-        // const promise = new Promise<ParserResult>(resolve => resolve(
-        //     parseDocument(document, this.diagnosticCollection, tokenSource.token)
-        // ));
-        // const newSession: ParserSession = { promise, tokenSource };
-        // newSession.promise.finally(() => {
-        //     // Attach a callback that cleans up the cancellation token when update is finished.
-        //     tokenSource.dispose();
-        //     newSession.tokenSource = undefined;
-        // });
-        // // If the previous session exists and it is still running, cancel it.
-        // this.parserSessionMap.get(uriString)?.tokenSource?.cancel();
-        // // Update the map object with the latest session.
-        // this.parserSessionMap.set(uriString, newSession);
-
-        this.parserSessionMap.set(uriString, parseDocument(document, this.diagnosticCollection));
     }
 
     /**
@@ -430,27 +412,28 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
      */
     private async showPreview(uri: vscode.Uri, mode: 'live' | 'locked', showToSide: boolean) {
         // Open the document without showing it in the editor. This triggers
-        // the `onDidOpenTextDocument` event and thus, a parser session is
-        // created.
+        // `onDidOpenTextDocument` event and thus, the document is already parsed.
         await vscode.workspace.openTextDocument(uri);
-        const parserResult = this.parserSessionMap.get(uri.toString());
+        const nullableParseResult = this.parseResultMap.get(uri.toString());
 
         if (mode === 'live' && Preview.livePreview) {
+            // Update the content of the existing live preview if the 'live'
+            // mode is sepecified and a live preview exists.
             const livePreview = Preview.livePreview;
-            // Update the content of the existing panel.
-            // If the URI is not changed,, the content won't be updated.
-            livePreview.reloadContent(uri, parserResult);
+            livePreview.reloadContent(uri, nullableParseResult);
             livePreview.panel.reveal();
             return livePreview;
         } else {
-            // Else create a new webview panel.
-            if (mode === 'locked' && parserResult?.nodes === undefined) {
+            // Else create a new panel.
+            if (mode === 'locked' && nullableParseResult?.nodes === undefined) {
                 const message = vscode.l10n.t('Failed to parse file "{0}".', vscode.workspace.asRelativePath(uri));
                 vscode.window.showErrorMessage(message);
                 return;
             }
 
             const config = vscode.workspace.getConfiguration('spec-data.preview');
+
+            // Create a webview panel and show the preview on.
             const panel = vscode.window.createWebviewPanel(
                 'spec-data.preview.panel',
                 'Preview spec data',
@@ -460,7 +443,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
                     retainContextWhenHidden: config.get<boolean>('retainContextWhenHidden', false),
                 }
             );
-            new Preview(panel, mode, uri, parserResult);
+            new Preview(panel, mode, uri, nullableParseResult);
 
             if (showToSide && config.get<boolean>('autoLockGroup', false)) {
                 vscode.commands.executeCommand('workbench.action.lockEditorGroup');
