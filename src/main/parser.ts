@@ -608,10 +608,16 @@ function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.Can
     }
 }
 
-function parseDppmcaContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-function parseDppmcaContent(text: string, token?: undefined): ParseResultWOVersion;
-function parseDppmcaContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-function parseDppmcaContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+/**
+ * Parses a DppMCA spectra data file
+ * @param text Text content.
+ * @param token A cancellation token.
+ * @returns The result of parsing. If cancelled, return `undefined`.
+ */
+export function parseDppmcaContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+export function parseDppmcaContent(text: string, token?: undefined): ParseResultWOVersion;
+export function parseDppmcaContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+export function parseDppmcaContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -624,7 +630,7 @@ function parseDppmcaContent(text: string, token?: vscode.CancellationToken): Par
     const headerRegexp = /^<<([a-zA-Z0-9_ ]+)>>$/;
 
     for (let lineNumber = 0; lineNumber < lineCount; lineNumber++) {
-        if (token && token.isCancellationRequested === true) { return; }
+        if (token?.isCancellationRequested) { return undefined; }
 
         const line = lines[lineNumber];
 
@@ -666,7 +672,7 @@ function parseDppmcaContent(text: string, token?: vscode.CancellationToken): Par
  * - 1st line: title
  * - 2nd line: x-axis
  * - 3rd line: y-axis
- * - 4th line: number of point per data-set and optionally number of data-set
+ * - 4th line: number of data rows
  * - following lines: data
  * 
  * The separator at 4th line and data rows is one or more spaces or a comma.

@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { parseChiplotContent } from '../parser';
-import { getFixtureFileContent } from './util';
+import { getFixtureFileContent, rangeToArray } from './util';
 
 suite('Chiplot parser', () => {
 	suiteSetup(() => {
@@ -111,12 +111,7 @@ suite('Chiplot parser', () => {
 		assert.deepStrictEqual(result.diagnostics.map(diagnostic => ({
 			message: diagnostic.message,
 			severity: diagnostic.severity,
-			range: [
-				diagnostic.range.start.line,
-				diagnostic.range.start.character,
-				diagnostic.range.end.line,
-				diagnostic.range.end.character,
-			],
+			range: rangeToArray(diagnostic.range),
 		})), [
 			{
 				message: 'Expected 2 columns but found 3.',
@@ -159,12 +154,7 @@ suite('Chiplot parser', () => {
 			const [diagnostic] = result.diagnostics;
 			assert.strictEqual(diagnostic.message, testCase.message, testCase.fixtureName);
 			assert.strictEqual(diagnostic.severity, testCase.severity, testCase.fixtureName);
-			assert.deepStrictEqual([
-				diagnostic.range.start.line,
-				diagnostic.range.start.character,
-				diagnostic.range.end.line,
-				diagnostic.range.end.character,
-			], testCase.range, testCase.fixtureName);
+			assert.deepStrictEqual(rangeToArray(diagnostic.range), testCase.range, testCase.fixtureName);
 			assert.strictEqual(result.nodes, undefined, testCase.fixtureName);
 		}
 	});
