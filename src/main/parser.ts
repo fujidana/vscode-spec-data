@@ -62,7 +62,7 @@ interface FScanParameter {
 interface AxisIndexes { line?: [number, number, number] }
 
 export type ParseResult = ParseSuccess | ParseFailure;
-type ParseResultWOVersion = Omit<ParseSuccess, 'version'> | Omit<ParseFailure, 'version'>;
+export type ParseResultWOVersion = Omit<ParseSuccess, 'version'> | Omit<ParseFailure, 'version'>;
 
 interface ParseSuccess {
     language: SupportedLanguage;
@@ -121,7 +121,7 @@ export function parseDocument(document: vscode.TextDocument, diagnosticCollectio
         return undefined;
     } else {
         diagnosticCollection.set(document.uri, parseResult.diagnostics);
-        return {version: document.version, ...parseResult };;
+        return { version: document.version, ...parseResult };;
     }
 }
 
@@ -678,7 +678,7 @@ function parseChiplotContent(text: string, token: vscode.CancellationToken): Par
 function parseChiplotContent(text: string, token?: undefined): ParseResultWOVersion;
 function parseChiplotContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
 function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
-    if (token && token.isCancellationRequested === true) { return undefined; }
+    if (token?.isCancellationRequested) { return undefined; }
 
     const lines = text.split(/\n|\r\n/);
     const lineCount = lines.length;
@@ -694,54 +694,83 @@ function parseChiplotContent(text: string, token?: vscode.CancellationToken): Pa
         return { language, nodes: undefined, diagnostics };
     }
 
+    let rowCount = 0;
+    let rowCountRange: vscode.Range;
     const title = lines[0].trim();
-    const headers = lines[1].trim().split(/\s*,\s*|\s{2,}/).concat(lines[2].trim().split(/\s*,\s*|\s{2,}/));
-    const matches = lines[3].match(/^\s*([0-9]+)((\s*,\s*|\s+)([0-9]+))?/);
+    const headers = [lines[1], lines[2]].map(line => line.trim().split(/\s*,\s*|\s{2,}/)).flat();
+    const matches = lines[3].match(/^(\s*)(\S+)(?=\s+|$)/);
     if (!matches) {
+        rowCountRange = new vscode.Range(3, 0, 3, lines[3].length);
         diagnostics.push(new vscode.Diagnostic(
-            new vscode.Range(3, 0, 3, lines[3].length),
+            rowCountRange,
             vscode.l10n.t('Data row count is not found.'),
+            vscode.DiagnosticSeverity.Warning,
         ));
-        return { language, nodes: undefined, diagnostics };
-    }
-    const rowCount = parseInt(matches[1]);
-    if (isNaN(rowCount) || rowCount < 1) {
-        diagnostics.push(new vscode.Diagnostic(
-            new vscode.Range(3, 0, 3, lines[3].length),
-            vscode.l10n.t('Invalid data row count.'),
-        ));
-        return { language, nodes: undefined, diagnostics };
+        rowCount = -2;
+    } else {
+        rowCountRange = new vscode.Range(3, matches[1].length, 3, matches[1].length + matches[2].length);
+        const rowCount2 = Number(matches[2]);
+        if (isNaN(rowCount2) || rowCount2 < 1 || rowCount2 - Math.floor(rowCount2) !== 0) {
+            diagnostics.push(new vscode.Diagnostic(
+                rowCountRange,
+                vscode.l10n.t('Invalid data row count.'),
+                vscode.DiagnosticSeverity.Warning,
+            ));
+            rowCount = -1;
+        } else {
+            rowCount = rowCount2;
+        }
     }
 
     // const emptyLineRegex = /^\s*$/;
     const separatorRegex = /\s*,\s*|\s+/;
+    const parseLine = (line: string) => {
+        return line.trim().split(separatorRegex).map(
+            cell => parseFloat(cell)
+        );
+    };
 
-    const data: number[][] = [];
-    let lineNumber;
-    for (lineNumber = 4; lineNumber < lineCount; lineNumber++) {
-        const line = lines[lineNumber];
-        if (line.length === 0) {
-            break;
-        }
-        const cells = line.trim().split(separatorRegex);
-        data.push(cells.map(cell => parseFloat(cell)));
-    }
-
-    if (token && token.isCancellationRequested === true) { return; }
-
-    const columnCount = data[0].length;
-
-    const index = data.findIndex(columns => columns.length !== columnCount);
-    if (index !== -1) {
+    // Read the first line of data and check the number of columns.
+    let lineNumber = 4;
+    let line = lines[lineNumber];
+    let cells = parseLine(line);
+    if (cells.length < 2) {
         diagnostics.push(new vscode.Diagnostic(
-            new vscode.Range(index + 4, 0, index + 4, lines[index + 4].length),
-            vscode.l10n.t('Column count in this line ({0}) does not match that of the preceding data array.', data[index].length),
+            new vscode.Range(lineNumber, 0, lineNumber, line.length),
+            vscode.l10n.t('Too few columns.'),
+            vscode.DiagnosticSeverity.Error,
         ));
         return { language, nodes: undefined, diagnostics };
     }
-    if (data.length !== rowCount) {
+    const columnCount = cells.length;
+    const data: number[][] = [];
+    data.push(cells);
+
+    // Read the rest of lines and check the number of columns.
+    for (lineNumber = 5; lineNumber < lineCount; lineNumber++) {
+        line = lines[lineNumber];
+        if (line.length === 0) {
+            break;
+        }
+        cells = parseLine(line);
+
+        if (cells.length !== columnCount) {
+            diagnostics.push(new vscode.Diagnostic(
+                new vscode.Range(lineNumber, 0, lineNumber, line.length),
+                vscode.l10n.t('Expected {0} columns but found {1}.', columnCount, cells.length),
+                vscode.DiagnosticSeverity.Warning,
+            ));
+            while (cells.length < columnCount) {
+                cells.push(NaN);
+            }
+            cells.length = columnCount;
+        }
+        data.push(cells);
+    }
+
+    if (rowCount > 0 && data.length !== rowCount) {
         diagnostics.push(new vscode.Diagnostic(
-            new vscode.Range(3, 0, 3, lines[4].length),
+            rowCountRange,
             vscode.l10n.t('Value not equal to number of rows in the following data block ({0}).', data.length),
             vscode.DiagnosticSeverity.Warning,
         ));
@@ -755,7 +784,7 @@ function parseChiplotContent(text: string, token?: vscode.CancellationToken): Pa
     if (headers.length < columnCount) {
         headers2 = headers;
         for (let index = headers.length; index < columnCount; index++) {
-            headers2.push(`[${index.toString()}]`);
+            headers2.push(`[column ${index.toString()}]`);
         }
     } else {
         headers2 = headers.slice(0, columnCount);
