@@ -19,6 +19,8 @@
   "Too few lines.": "行数が少なすぎます。",
   "Data row count is not found.": "データ行数が見つかりません。",
   "Invalid data row count.": "無効なデータ行数です。",
+  "Too few columns.": "列数が少なすぎます。",
+  "Expected {0} columns but found {1}.": "期待される列数 {0} ですが、見つかった列数は {1} です。",
   "Value not equal to number of rows in the following data block ({0}).": "値が後のデータブロックの行数 {0} と一致しません。",
   "Failed to parse URIs from the command arguments.": "コマンド引数を展開できませんでした。",
   "Failed to find an active editor.": "アクティブなエディターが見つかりませんでした。",
