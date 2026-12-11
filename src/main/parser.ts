@@ -674,10 +674,10 @@ function parseDppmcaContent(text: string, token?: vscode.CancellationToken): Par
  * @param token A cancellation token.
  * @returns The result of parsing. If cancelled, return `undefined`.
  */
-function parseChiplotContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-function parseChiplotContent(text: string, token?: undefined): ParseResultWOVersion;
-function parseChiplotContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+export function parseChiplotContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+export function parseChiplotContent(text: string, token?: undefined): ParseResultWOVersion;
+export function parseChiplotContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+export function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     if (token?.isCancellationRequested) { return undefined; }
 
     const lines = text.split(/\n|\r\n/);
