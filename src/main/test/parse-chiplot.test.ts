@@ -10,7 +10,7 @@ suite('Chiplot parser', () => {
 	});
 
 	test('parses the basic two-column Chiplot fixture', async function () {
-		const content = await getFixtureFileContent('chiplot-ok-01-2col.chi');
+		const content = await getFixtureFileContent('chiplot_ok_01_2col.chi');
 		const result = parseChiplotContent(content);
 		assert.ok(result.nodes);
 		assert.strictEqual(result.diagnostics.length, 0);
@@ -38,7 +38,7 @@ suite('Chiplot parser', () => {
 	});
 
 	test('parses the extended three-column Chiplot fixture', async function () {
-		const content = await getFixtureFileContent('chiplot-ok-02-3col.chi');
+		const content = await getFixtureFileContent('chiplot_ok_02_3col.chi');
 		const result = parseChiplotContent(content);
 		assert.ok(result.nodes);
 		assert.strictEqual(result.diagnostics.length, 0);
@@ -61,19 +61,19 @@ suite('Chiplot parser', () => {
 	test('reports warnings for Chiplot data row count issues', async function () {
 		const cases = [
 			{
-				fixtureName: 'chiplot-warn-01-data-length-mismatch.chi',
+				fixtureName: 'chiplot_warn_01_data-length-mismatch.chi',
 				message: 'Value not equal to number of rows in the following data block (4).',
 				range: [3, 8, 3, 9],
 				dataRowCount: 4,
 			},
 			{
-				fixtureName: 'chiplot-warn-02-missing-data-length.chi',
+				fixtureName: 'chiplot_warn_02_missing-data-length.chi',
 				message: 'Data row count is not found.',
 				range: [3, 0, 3, 8],
 				dataRowCount: 5,
 			},
 			{
-				fixtureName: 'chiplot-warn-03-malformed-data-length.chi',
+				fixtureName: 'chiplot_warn_03_malformed-data-length.chi',
 				message: 'Invalid data row count.',
 				range: [3, 8, 3, 10],
 				dataRowCount: 5,
@@ -103,7 +103,7 @@ suite('Chiplot parser', () => {
 	});
 
 	test('reports warnings for Chiplot column count mismatches', async function () {
-		const content = await getFixtureFileContent('chiplot-warn-04-mismatched-row-number.chi');
+		const content = await getFixtureFileContent('chiplot_warn_04_mismatched-row-number.chi');
 		const result = parseChiplotContent(content);
 
 		assert.ok(result.nodes);
@@ -133,13 +133,13 @@ suite('Chiplot parser', () => {
 	test('reports diagnostics for invalid Chiplot fixtures', async function () {
 		const cases = [
 			{
-				fixtureName: 'chiplot-error-01-few-lines.chi',
+				fixtureName: 'chiplot_error_01_few-lines.chi',
 				message: 'Too few lines.',
 				severity: vscode.DiagnosticSeverity.Error,
 				range: [0, 0, 0, 0],
 			},
 			{
-				fixtureName: 'chiplot-error-02-few-columns.chi',
+				fixtureName: 'chiplot_error_02_few-columns.chi',
 				message: 'Too few columns.',
 				severity: vscode.DiagnosticSeverity.Error,
 				range: [4, 0, 4, 2],
