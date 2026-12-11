@@ -125,10 +125,10 @@ export function parseDocument(document: vscode.TextDocument, diagnosticCollectio
     }
 }
 
-function parseSpecDataContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-function parseSpecDataContent(text: string, token?: undefined): ParseResultWOVersion;
-function parseSpecDataContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-function parseSpecDataContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+export function parseSpecDataContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+export function parseSpecDataContent(text: string, token?: undefined): ParseResultWOVersion;
+export function parseSpecDataContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+export function parseSpecDataContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     const lines = text.split(/\n|\r\n/);
     const lineCount = lines.length;
     const language = SPEC_DATA_FILTER.language;
@@ -160,7 +160,7 @@ function parseSpecDataContent(text: string, token?: vscode.CancellationToken): P
     let prevScanHeadNode: ScanHeadNode | undefined;
 
     for (let lineNumber = 0; lineNumber < lineCount; lineNumber++) {
-        if (token && token.isCancellationRequested === true) { return; }
+        if (token?.isCancellationRequested) { return undefined; }
 
         const line = lines[lineNumber];
         let matches: RegExpMatchArray | null;
