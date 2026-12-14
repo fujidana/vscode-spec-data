@@ -341,10 +341,10 @@ export function parseSpecDataContent(text: string, token?: vscode.CancellationTo
  * - Fixed-width format using continuous whitespaces as a delimiter
  * - character-separated-values format using a horizontal tab, a whitespace, or a comma as a delimiter.
  */
-function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-function parseCsvContent(text: string, language: CsvLanguage, token?: undefined): ParseResultWOVersion;
-function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
+export function parseCsvContent(text: string, language: CsvLanguage, token?: undefined): ParseResultWOVersion;
+export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
+export function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -365,7 +365,7 @@ function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.Can
     // and the rest of lines are parsed using `parseFloat` for simplicity and performance.
 
     for (let lineNumber = 0; lineNumber < lineCount; lineNumber++) {
-        if (token && token.isCancellationRequested === true) { return; }
+        if (token?.isCancellationRequested) { return undefined; }
 
         const line = lines[lineNumber];
 
