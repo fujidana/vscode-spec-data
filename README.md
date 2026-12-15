@@ -90,45 +90,47 @@ See the [Supported File Formats](#supported-file-formats) section for details.
 
 ### Customization of Graph Appearances
 
-The extension switches the apparances of graphs according to the active color theme of VS Code.
-A user can customize them by providing JSON objects for the following _Settings_ points:
+The extension adapts graph appearance to the active VS Code color theme.
+You can customize it with the following settings:
 
-- `spec-data.preview.plot.template.data`: for control of the appearance related to data such as a line color.
-- `spec-data.preview.plot.template.layout`: for control of the appearance related to layout elements such as a background color.
+- `spec-data.preview.plot.template.data`: controls data appearance, such as line colors.
+- `spec-data.preview.plot.template.layout`: controls layout appearance, such as background colors.
 
-JSON objects for the settings can have the name of a color theme (`light`, `dark`, `highContrast`, or `highContrastLight`) as their key.
-The value for the key that matches the current color theme is applied to the graph.
+Each setting accepts a JSON object keyed by color theme (`light`, `dark`, `highContrast`, or `highContrastLight`).
+The value for the active theme is applied to the graph.
 
-The values for the respective color theme keys are _data template_ objects for the `spec-data.preview.plot.template.data` setting and _layout template_ objects for the `spec-data.preview.plot.template.layout` setting.
-The _data template_ and _layout template_ denoted here are objects that can be set as `data` and `layout` properties, respectively, of the Plotly.js `Template` object.
-The _data template_ has a plot type (`scatter`, `heatmap`, or `contour`) as its key and an array as its value.
-The objects in the array have properties that control the appearance of the data and they are applied cyclically if there are multiple traces in a graph.
-The _layout template_ is an object that directly has properties that control the appearance of the layout.
+For each theme, the `data` setting takes a _data template_ and the `layout` setting takes a _layout template_.
+These correspond to the `data` and `layout` properties of a Plotly.js `Template` object.
+In a _data template_, each plot type (`scatter`, `heatmap`, or `contour`) maps to an array of style objects.
+Their settings are applied cyclically when a graph contains multiple traces.
+A _layout template_ contains properties that control the graph layout directly.
 
-The built-in templates are defined in [src/main/template.ts](src/main/template.ts).
-They have the same structure as the JSON objects for the settings.
-Reading this file will help a user understand how to write the setting.
-The comprehensive list of the parameters can be found in the following Plotly.js documentation: [scatter Traces](https://plotly.com/javascript/reference/scatter), [heatmap Traces](https://plotly.com/javascript/reference/heatmap), [contour Traces](https://plotly.com/javascript/reference/contour) and [Layout](https://plotly.com/javascript/reference/layout).
+The built-in templates are defined in [src/main/template-data.json](src/main/template-data.json) and [src/main/template-layout.json](src/main/template-layout.json).
+These files have the same structure as the corresponding setting values and can serve as examples.
+For available properties, see the Plotly.js references for [scatter traces](https://plotly.com/javascript/reference/scatter), [heatmap traces](https://plotly.com/javascript/reference/heatmap), [contour traces](https://plotly.com/javascript/reference/contour), and [layout](https://plotly.com/javascript/reference/layout).
 
-Shorthand such as `"marker.color"` is not available as a key of the object.
+Dot notation such as `"marker.color"` is not supported as a key.
+Use nested objects instead.
 
-Color can be defined in various formats according to the CSS Color 4 specification.
-See the following documents by Plotly.js for details: [Specifying Colors in JavaScript](https://plotly.com/javascript/colors/) and [Migrating to Plotly.js v4 in JavaScript](https://plotly.com/javascript/guides/migrating-to-v4/#removed-color-inputs).
+Colors can use the formats described in the CSS Color 4 specification.
+See Plotly.js's [color documentation](https://plotly.com/javascript/colors/) and [v4 migration guide](https://plotly.com/javascript/guides/migrating-to-v4/#removed-color-inputs) for details.
 
-As of v2.2.0, the built-in templates are shallow-merged (not overwritten) with the user-defined templates on the level of the objects for color theme keys.
-As the result, passing `null` or `[]` to a property of the object in the user settings clears the corresponding built-in property and thus the appearance for that is reverted to the vanilla one of Plotly.js.
-The following example settings clear the built-in data templates for `scatter` plots and `plot_bgcolor` layout property in the `dark` theme, while keeping the built-in data templates for the other plot types (if it exists) and the other layout properties in the `dark` theme and all the built-in data templates and the layout properties for the other themes.
+Since v2.2.0, templates are shallow-merged for each color theme, with user-defined values taking precedence.
+A user-defined value replaces the built-in value with the same top-level key; built-in values for keys not specified by the user are preserved.
+Set a value to `null` or an array to `[]` to override the corresponding built-in value and restore Plotly.js's default appearance for that property.
+For example, the following settings replace the built-in `scatter` data template with an empty array and reset `plot_bgcolor` for the `highContrast` theme.
+Other built-in data and layout properties for that theme, as well as the built-in templates for other themes, remain unchanged.
 
 ```json
 // settings.json
 {
     "spec-data.preview.plot.template.data": {
-        "dark": {
+        "highContrast": {
             "scatter": []
         }
     },
     "spec-data.preview.plot.template.layout": {
-        "dark": {
+        "highContrast": {
             "plot_bgcolor": null
         }
     }

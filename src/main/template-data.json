@@ -1,0 +1,18 @@
+{
+    "light": {},
+    "dark": {},
+    "highContrast": {
+        "scatter": [
+            { "marker": { "color": "#0ff" }, "line": { "color": "#0ff" } },
+            { "marker": { "color": "#f0f" }, "line": { "color": "#f0f" } },
+            { "marker": { "color": "#ff0" }, "line": { "color": "#ff0" } }
+        ]
+    },
+    "highContrastLight": {
+        "scatter": [
+            { "marker": { "color": "#f00" }, "line": { "color": "#f00" } },
+            { "marker": { "color": "#0f0" }, "line": { "color": "#0f0" } },
+            { "marker": { "color": "#00f" }, "line": { "color": "#00f" } }
+        ]
+    }
+}

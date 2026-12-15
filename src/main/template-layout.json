@@ -1,0 +1,61 @@
+{
+    "light": {
+        "plot_bgcolor": "rgba(255, 255, 255, 0.0)",
+        "paper_bgcolor": "rgba(255, 255, 255, 0.0)"
+    },
+    "dark": {
+        "plot_bgcolor": "#1E1E1E00",
+        "paper_bgcolor": "#1E1E1E00",
+        "font": {
+            "color": "#F2F5FA"
+        },
+        "xaxis": {
+            "gridcolor": "#283442",
+            "linecolor": "#506784",
+            "zerolinecolor": "#283442"
+        },
+        "yaxis": {
+            "gridcolor": "#283442",
+            "linecolor": "#506784",
+            "zerolinecolor": "#283442"
+        }
+    },
+    "highContrast": {
+        "plot_bgcolor": "#0000",
+        "paper_bgcolor": "#0000",
+        "font": {
+            "color": "#FFF"
+        },
+        "xaxis": {
+            "gridcolor": "#444",
+            "linecolor": "#888",
+            "zerolinecolor": "#888",
+            "zerolinewidth": 2
+        },
+        "yaxis": {
+            "gridcolor": "#444",
+            "linecolor": "#888",
+            "zerolinecolor": "#888",
+            "zerolinewidth": 2
+        }
+    },
+    "highContrastLight": {
+        "plot_bgcolor": "#FFF0",
+        "paper_bgcolor": "#FFF0",
+        "font": {
+            "color": "#000"
+        },
+        "xaxis": {
+            "gridcolor": "#bbb",
+            "linecolor": "#888",
+            "zerolinecolor": "#888",
+            "zerolinewidth": 2
+        },
+        "yaxis": {
+            "gridcolor": "#bbb",
+            "linecolor": "#888",
+            "zerolinecolor": "#888",
+            "zerolinewidth": 2
+        }
+    }
+}

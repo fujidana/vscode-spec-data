@@ -1,9 +1,15 @@
 import * as vscode from 'vscode';
 import type { Template } from 'plotly.js';
 
-import { defaultDataTemplate, defaultLayoutTemplate, type ColorThemeKindLabel } from './template';
+import dataTemplateJson from './template-data.json';
+import layoutTemplateJson from './template-layout.json';
 import { SPEC_DATA_FILTER, type ParseResult, type Node } from './parser';
 import type { GraphMode, MessageFromWebview, MessageToWebview } from '../types';
+
+type ColorThemeKindLabel = 'light' | 'dark' | 'highContrast' | 'highContrastLight';
+
+const defaultDataTemplate: { [key in ColorThemeKindLabel]: NonNullable<Template['data']> } = dataTemplateJson;
+const defaultLayoutTemplate: { [key in ColorThemeKindLabel]: NonNullable<Template['layout']> } = layoutTemplateJson;
 
 interface PreviewOption {
     enableMultipleSelection: boolean;
