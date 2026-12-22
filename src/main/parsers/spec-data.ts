@@ -1,17 +1,16 @@
 import * as vscode from 'vscode';
 
-import { SPEC_DATA_FILTER, type Node, ScanHeadNode, ScanParameter, ParseResultWOVersion } from '../parser';
+import type { RawParseResult, Node, ScanHeadNode, ScanParameter } from '../parser';
 
 /**
  * Parses spec-data content.
  */
-export function parseSpecDataContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-export function parseSpecDataContent(text: string, token?: undefined): ParseResultWOVersion;
-export function parseSpecDataContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-export function parseSpecDataContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+export function parseSpecDataContent(text: string, token: vscode.CancellationToken): RawParseResult | undefined;
+export function parseSpecDataContent(text: string, token?: undefined): RawParseResult;
+export function parseSpecDataContent(text: string, token: vscode.CancellationToken | undefined): RawParseResult | undefined;
+export function parseSpecDataContent(text: string, token?: vscode.CancellationToken): RawParseResult | undefined {
     const lines = text.split(/\n|\r\n/);
     const lineCount = lines.length;
-    const language = SPEC_DATA_FILTER.language;
 
     const nodes: Node[] = [];
     const diagnostics: vscode.Diagnostic[] = [];
@@ -169,7 +168,7 @@ export function parseSpecDataContent(text: string, token?: vscode.CancellationTo
                         new vscode.Range(lineNumber + 1, 0, lineNumber + 1, blockline.length),
                         vscode.l10n.t('Column count in this line ({0}) does not match that of the preceding data array.', rows.length),
                     ));
-                    return { language, nodes: undefined, diagnostics };
+                    return { nodes: undefined, diagnostics };
                 }
                 data0.push(rows.map(item => parseFloat(item)));
             }
@@ -187,7 +186,7 @@ export function parseSpecDataContent(text: string, token?: vscode.CancellationTo
         }
     }
     // return nodes.length !== 0 ? nodes : undefined;
-    return { language, nodes, diagnostics, foldingRanges, documentSymbols };
+    return { nodes, diagnostics, foldingRanges, documentSymbols };
 
     function _parseSpecScanParameter(code: string): ScanParameter | undefined {
         let matches: RegExpMatchArray | null;

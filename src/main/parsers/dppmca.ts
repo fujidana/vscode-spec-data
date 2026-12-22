@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { DPPMCA_FILTER, type Node, ParseResultWOVersion } from '../parser';
+import type { RawParseResult, Node } from '../parser';
 
 /**
  * Parses a DppMCA spectra data file
@@ -8,10 +8,10 @@ import { DPPMCA_FILTER, type Node, ParseResultWOVersion } from '../parser';
  * @param token A cancellation token.
  * @returns The result of parsing. If cancelled, return `undefined`.
  */
-export function parseDppmcaContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-export function parseDppmcaContent(text: string, token?: undefined): ParseResultWOVersion;
-export function parseDppmcaContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-export function parseDppmcaContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+export function parseDppmcaContent(text: string, token: vscode.CancellationToken): RawParseResult | undefined;
+export function parseDppmcaContent(text: string, token?: undefined): RawParseResult;
+export function parseDppmcaContent(text: string, token: vscode.CancellationToken | undefined): RawParseResult | undefined;
+export function parseDppmcaContent(text: string, token?: vscode.CancellationToken): RawParseResult | undefined {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -56,5 +56,5 @@ export function parseDppmcaContent(text: string, token?: vscode.CancellationToke
             prevHeader.items.push(line);
         }
     }
-    return { language: DPPMCA_FILTER.language, nodes, diagnostics, foldingRanges, documentSymbols };
+    return { nodes, diagnostics, foldingRanges, documentSymbols };
 }

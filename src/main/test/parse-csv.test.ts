@@ -14,7 +14,6 @@ suite('CSV parser', () => {
 			const content = await getFixtureFileContent(fixture.name);
 			const result = parseCsvContent(content, 'csv-column');
 			assert.ok(result.nodes);
-			assert.strictEqual(result.language, 'csv-column');
 			assert.strictEqual(result.diagnostics.length, 0);
 
 			const scanData = result.nodes.filter(node => node.type === 'scanData');

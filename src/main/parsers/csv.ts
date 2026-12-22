@@ -1,11 +1,6 @@
 import * as vscode from 'vscode';
 
-import { CSV_COLUMN_FILTER, CSV_ROW_FILTER, CSV_FILTER, TSV_FILTER, type Node, AxisIndexes, ParseResultWOVersion } from '../parser';
-
-const CSV_DOCUMENT_SELECTOR = [CSV_COLUMN_FILTER, CSV_ROW_FILTER, CSV_FILTER, TSV_FILTER] as const;
-// const CSV_LANGUAGES = CSV_DOCUMENT_SELECTOR.map(filter => filter.language);
-// typeof CSV_LANGUAGES[number];
-type CsvLanguage = typeof CSV_DOCUMENT_SELECTOR[number]['language'];
+import type { CsvLanguage, RawParseResult, Node, AxisIndexes } from '../parser';
 
 /**
  * Parses CSV content.
@@ -14,10 +9,10 @@ type CsvLanguage = typeof CSV_DOCUMENT_SELECTOR[number]['language'];
  * - Fixed-width format using continuous whitespaces as a delimiter
  * - character-separated-values format using a horizontal tab, a whitespace, or a comma as a delimiter.
  */
-export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-export function parseCsvContent(text: string, language: CsvLanguage, token?: undefined): ParseResultWOVersion;
-export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-export function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken): RawParseResult | undefined;
+export function parseCsvContent(text: string, language: CsvLanguage, token?: undefined): RawParseResult;
+export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken | undefined): RawParseResult | undefined;
+export function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): RawParseResult | undefined {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -175,7 +170,7 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
                                 new vscode.Range(lineNumber, misaligned[0], lineNumber, misaligned[2]),
                                 vscode.l10n.t('Expected a whitespace as a delimiter.'),
                             ));
-                            return { language, nodes: undefined, diagnostics };
+                            return { nodes: undefined, diagnostics };
                         }
                         data.push(dataInRowI);
                     }
@@ -245,7 +240,7 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
                                 new vscode.Range(lineNumber, 0, lineNumber, lineI.length),
                                 vscode.l10n.t('Mismatched column count.'),
                             ));
-                            return { language, nodes: undefined, diagnostics };
+                            return { nodes: undefined, diagnostics };
                         }
                         data.push(dataInRowI.map(cell => parseFloat(cell)));
                     }
@@ -258,7 +253,7 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
     }
 
     if (nodes.some(node => node.type === 'scanData')) {
-        return { language, nodes, diagnostics };
+        return { nodes, diagnostics };
     }
 
     function makeScanDataNode(columnWise: boolean, headers: string[] | undefined, data: number[][], lineStart: number, lineEnd: number, defaultAxes?: AxisIndexes): Node {
