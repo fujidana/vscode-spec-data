@@ -443,7 +443,7 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
                                 nodes.pop();
                             }
 
-                            // Treat specially for the case of spec screen output.
+                            // In the case of spec screen output, set the default axes for plotting.
                             if (
                                 isSpecOutput &&
                                 tmpHeaders.length > 2 &&
@@ -463,7 +463,7 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
                                     // The previous to that is column for MON (if MON exists) or DET.
                                     yIndex -= 1;
                                 }
-                                defaultAxes = { line: [1, yIndex, tmpHeaders.length] };
+                                defaultAxes = { line: [2, yIndex + 1, tmpHeaders.length] };
                             }
 
                             headers = tmpHeaders.map(header => header.trimStart());
