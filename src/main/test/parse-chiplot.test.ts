@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { parseChiplotContent } from '../parser';
+
+import { parseChiplotContent } from '../parsers/chiplot';
 import { getFixtureFileContent, rangeToArray } from './util';
 
 suite('Chiplot parser', () => {

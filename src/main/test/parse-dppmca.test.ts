@@ -1,6 +1,8 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { parseDppmcaContent, type ParseResultWOVersion } from '../parser';
+
+import { parseDppmcaContent } from '../parsers/dppmca';
+import type { ParseResultWOVersion } from '../parser';
 import { getFixtureFileContent, rangeToArray } from './util';
 
 suite('DPPMCA parser', () => {
