@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { parseCsvContent } from '../parser';
+
+import { parseCsvContent } from '../parsers/csv';
 import { getFixtureFileContent } from './util';
 
 suite('CSV parser', () => {

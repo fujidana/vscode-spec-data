@@ -1,6 +1,8 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { parseSpecDataContent, type ParseResultWOVersion } from '../parser';
+
+import { parseSpecDataContent } from '../parsers/spec-data';
+import type { ParseResultWOVersion } from '../parser';
 import { getFixtureFileContent, rangeToArray } from './util';
 
 suite('spec-data parser', () => {
