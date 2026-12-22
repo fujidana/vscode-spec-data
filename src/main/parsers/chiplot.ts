@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { CHIPLOT_FILTER, type Node, ParseResultWOVersion } from '../parser';
+import type { RawParseResult, Node } from '../parser';
 
 /**
  * Parse a Chiplot data file.
@@ -17,16 +17,14 @@ import { CHIPLOT_FILTER, type Node, ParseResultWOVersion } from '../parser';
  * @param token A cancellation token.
  * @returns The result of parsing. If cancelled, return `undefined`.
  */
-export function parseChiplotContent(text: string, token: vscode.CancellationToken): ParseResultWOVersion | undefined;
-export function parseChiplotContent(text: string, token?: undefined): ParseResultWOVersion;
-export function parseChiplotContent(text: string, token: vscode.CancellationToken | undefined): ParseResultWOVersion | undefined;
-export function parseChiplotContent(text: string, token?: vscode.CancellationToken): ParseResultWOVersion | undefined {
+export function parseChiplotContent(text: string, token: vscode.CancellationToken): RawParseResult | undefined;
+export function parseChiplotContent(text: string, token?: undefined): RawParseResult;
+export function parseChiplotContent(text: string, token: vscode.CancellationToken | undefined): RawParseResult | undefined;
+export function parseChiplotContent(text: string, token?: vscode.CancellationToken): RawParseResult | undefined {
     if (token?.isCancellationRequested) { return undefined; }
 
     const lines = text.split(/\n|\r\n/);
     const lineCount = lines.length;
-    const language = CHIPLOT_FILTER.language;
-
     const diagnostics: vscode.Diagnostic[] = [];
 
     if (lineCount < 6) {
@@ -34,7 +32,7 @@ export function parseChiplotContent(text: string, token?: vscode.CancellationTok
             new vscode.Range(0, 0, 0, 0),
             vscode.l10n.t('Too few lines.'),
         ));
-        return { language, nodes: undefined, diagnostics };
+        return { nodes: undefined, diagnostics };
     }
 
     let rowCount = 0;
@@ -83,7 +81,7 @@ export function parseChiplotContent(text: string, token?: vscode.CancellationTok
             vscode.l10n.t('Too few columns.'),
             vscode.DiagnosticSeverity.Error,
         ));
-        return { language, nodes: undefined, diagnostics };
+        return { nodes: undefined, diagnostics };
     }
     const columnCount = cells.length;
     const data: number[][] = [];
@@ -137,5 +135,5 @@ export function parseChiplotContent(text: string, token?: vscode.CancellationTok
     nodes.push({ type: 'file', lineStart: 0, lineEnd: 0, value: title });
     nodes.push({ type: 'scanData', subtype: 'serial', lineStart: 4, lineEnd: lineNumber, headers: headers2, data: data2 });
 
-    return { language, nodes, diagnostics };
+    return { nodes, diagnostics };
 }

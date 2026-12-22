@@ -2,12 +2,12 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 
 import { parseSpecDataContent } from '../parsers/spec-data';
-import type { ParseResultWOVersion } from '../parser';
+import type { RawParseResult } from '../parser';
 import { getFixtureFileContent, rangeToArray } from './util';
 
 suite('spec-data parser', () => {
 	let lines: string[];
-	let result: ParseResultWOVersion;
+	let result: RawParseResult;
 	let expectedScanBlocks: { start: number, end: number }[];
 	let expectedDocumentSymbolBlocks: { name: string, detail: string, start: number, end: number, selectionEnd: number }[];
 
@@ -56,7 +56,6 @@ suite('spec-data parser', () => {
 
 	test('parses the spec-data fixture', async function () {
 		assert.ok(result.nodes);
-		assert.strictEqual(result.language, 'spec-data');
 		assert.strictEqual(result.diagnostics.length, 0);
 
 		assert.deepStrictEqual(result.nodes.slice(0, 3), [

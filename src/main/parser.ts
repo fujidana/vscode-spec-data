@@ -16,6 +16,11 @@ export const CHIPLOT_FILTER = { language: 'chiplot' } as const;
 export const CSV_FILTER = { language: 'csv' } as const;
 export const TSV_FILTER = { language: 'tsv' } as const;
 
+const CSV_DOCUMENT_SELECTOR = [CSV_COLUMN_FILTER, CSV_ROW_FILTER, CSV_FILTER, TSV_FILTER] as const;
+// const CSV_LANGUAGES = CSV_DOCUMENT_SELECTOR.map(filter => filter.language);
+// typeof CSV_LANGUAGES[number];
+export type CsvLanguage = typeof CSV_DOCUMENT_SELECTOR[number]['language'];
+
 export const DOCUMENT_SELECTOR = [SPEC_DATA_FILTER, CSV_COLUMN_FILTER, CSV_ROW_FILTER, CSV_FILTER, TSV_FILTER, DPPMCA_FILTER, CHIPLOT_FILTER] as const;
 // const LANGUAGE_IDS = DOCUMENT_SELECTOR.map(filter => filter.language);
 // export type SupportedLanguage = typeof LANGUAGE_IDS[number];
@@ -62,7 +67,7 @@ interface FScanParameter {
 export interface AxisIndexes { line?: [number, number, number] }
 
 export type ParseResult = ParseSuccess | ParseFailure;
-export type ParseResultWOVersion = Omit<ParseSuccess, 'version'> | Omit<ParseFailure, 'version'>;
+export type RawParseResult = Omit<ParseSuccess, 'language' | 'version'> | Omit<ParseFailure, 'language' | 'version'>;
 
 interface ParseSuccess {
     language: SupportedLanguage;
@@ -93,34 +98,44 @@ export function parseDocument(document: vscode.TextDocument, diagnosticCollectio
 export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: undefined): ParseResult;
 export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token: vscode.CancellationToken | undefined): ParseResult | undefined;
 export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: vscode.CancellationToken): ParseResult | undefined {
-    let parseResult: ParseResultWOVersion | undefined;
+    let rawParseResult: RawParseResult | undefined;
+    let language: SupportedLanguage | undefined;
+
     if (vscode.languages.match(SPEC_DATA_FILTER, document)) {
-        parseResult = parseSpecDataContent(document.getText(), token);
+        rawParseResult = parseSpecDataContent(document.getText(), token);
+        language = SPEC_DATA_FILTER.language;
     } else if (vscode.languages.match(CSV_COLUMN_FILTER, document)) {
-        parseResult = parseCsvContent(document.getText(), CSV_COLUMN_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), CSV_COLUMN_FILTER.language, token);
+        language = CSV_COLUMN_FILTER.language;
     } else if (vscode.languages.match(CSV_ROW_FILTER, document)) {
-        parseResult = parseCsvContent(document.getText(), CSV_ROW_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), CSV_ROW_FILTER.language, token);
+        language = CSV_ROW_FILTER.language;
     } else if (vscode.languages.match(CSV_FILTER, document)) {
-        parseResult = parseCsvContent(document.getText(), CSV_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), CSV_FILTER.language, token);
+        language = CSV_FILTER.language;
     } else if (vscode.languages.match(TSV_FILTER, document)) {
-        parseResult = parseCsvContent(document.getText(), TSV_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), TSV_FILTER.language, token);
+        language = TSV_FILTER.language;
     } else if (vscode.languages.match(DPPMCA_FILTER, document)) {
-        parseResult = parseDppmcaContent(document.getText(), token);
+        rawParseResult = parseDppmcaContent(document.getText(), token);
+        language = DPPMCA_FILTER.language;
     } else if (vscode.languages.match(CHIPLOT_FILTER, document)) {
-        parseResult = parseChiplotContent(document.getText(), token);
+        rawParseResult = parseChiplotContent(document.getText(), token);
+        language = CHIPLOT_FILTER.language;
     } else {
         const diagnostics = [new vscode.Diagnostic(
             new vscode.Range(0, 0, 0, 0),
             vscode.l10n.t('Unsupported language: {0}.', document.languageId),
         )];
-        parseResult = { language: document.languageId, nodes: undefined, diagnostics };
+        diagnosticCollection.set(document.uri, diagnostics);
+        return { version: document.version, language: document.languageId, nodes: undefined, diagnostics };
     }
 
     // Update the diagnostics for the document unless parsing is cancelled.
-    if (parseResult === undefined) {
+    if (rawParseResult === undefined) {
         return undefined;
     } else {
-        diagnosticCollection.set(document.uri, parseResult.diagnostics);
-        return { version: document.version, ...parseResult };;
+        diagnosticCollection.set(document.uri, rawParseResult.diagnostics);
+        return { version: document.version, language, ...rawParseResult };;
     }
 }

@@ -2,11 +2,11 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 
 import { parseDppmcaContent } from '../parsers/dppmca';
-import type { ParseResultWOVersion } from '../parser';
+import type { RawParseResult } from '../parser';
 import { getFixtureFileContent, rangeToArray } from './util';
 
 suite('DPPMCA parser', () => {
-	let result: ParseResultWOVersion;
+	let result: RawParseResult;
 	let lines: string[];
 	let expectedBlocks: { name: string, start: number, end: number }[];
 
@@ -49,7 +49,6 @@ suite('DPPMCA parser', () => {
 
 	test('parses the DPPMCA spectrum fixture', async function () {
 		assert.ok(result.nodes);
-		assert.strictEqual(result.language, 'dppmca');
 		assert.strictEqual(result.diagnostics.length, 0);
 
 		const scanData = result.nodes.find(node => node.type === 'scanData');
