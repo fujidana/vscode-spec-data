@@ -26,7 +26,7 @@ export const DOCUMENT_SELECTOR = [SPEC_DATA_FILTER, CSV_COLUMN_FILTER, CSV_ROW_F
 // export type SupportedLanguage = typeof LANGUAGE_IDS[number];
 export type SupportedLanguage = typeof DOCUMENT_SELECTOR[number]['language'];
 
-export type Node = FileNode | DateNode | CommentNode | NameListNode | MnemonicListNode | ValueListNode | ScanHeadNode | ScanDataNode | UnknownNode;
+export type Node = FileNode | DateNode | CommentNode | NameListNode | MnemonicListNode | ValueListNode | TableNode | ScanHeadNode | ScanDataNode | UnknownNode;
 
 interface BaseNode { type: string, lineStart: number, lineEnd: number }
 interface BaseListNode extends BaseNode { kind: string, values: string[] | number[] }
@@ -37,6 +37,7 @@ export interface CommentNode extends BaseNode { type: 'comment', value: string }
 export interface NameListNode extends BaseListNode { type: 'nameList', kind: 'motor' | 'counter', values: string[] }
 export interface MnemonicListNode extends BaseListNode { type: 'mnemonicList', kind: 'motor' | 'counter', values: string[] }
 export interface ValueListNode extends BaseListNode { type: 'valueList', kind: 'motor', values: number[] }
+export interface TableNode extends BaseNode { type: 'table', kind: string, values: (string[] | number[])[], keyIndex?: number, headers?: string[] }
 export interface ScanHeadNode extends BaseNode { type: 'scanHead', index: number, code: string }
 export interface ScanDataNode extends BaseNode { type: 'scanData', subtype: ScanDataSubtype, headers: string[], data: number[][], parameter?: ScanParameter, defaultAxes?: AxisIndexes }
 export interface UnknownNode extends BaseNode { type: 'unknown', kind: string, value: string }
