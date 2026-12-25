@@ -449,10 +449,10 @@ div.graphDiv {
                     nameLists[node.kind] = node.values.map(value => sanitizedString(value));
                 } else if (node.type === 'scanHead') {
                     lines.push(`<h2 ${attributesForNode(node)}>Scan ${node.index}: <code>${sanitizedString(node.code)}</code></h2>`);
-                } else if (node.type === 'valueList' || node.type === 'table') {
+                } else if (node.type === 'valueList' || node.type === 'tableData') {
                     lines.push(`<div ${attributesForNode(node)}><div class="valueListDiv">`);
 
-                    let values: (string[] | number[])[];
+                    let values: ((string | null)[] | (number | null)[])[];
                     let keyIndex = -1;
                     let tableTitle: string;
                     let headers: string[] | undefined = undefined;
@@ -471,7 +471,7 @@ div.graphDiv {
                             }
                         }
                         tableTitle = 'Prescan Positions';
-                    } else { // if (node.type === 'table') {
+                    } else { // if (node.type === 'tableData') {
                         values = node.values;
                         keyIndex = node.keyIndex ?? -1;
                         tableTitle = sanitizedString(node.kind);
@@ -494,11 +494,15 @@ ${tableTitle}
                             for (let col = 0; col < values.length; col++) {
                                 const trOrTd = (col === keyIndex) ? 'th' : 'td';
                                 const slicedValues = values[col].slice(row * columnsPerRow, Math.min((row + 1) * columnsPerRow, values[col].length));
-                                lines.push('<tr>' + slicedValues.map(value =>
-                                    (typeof value === 'string') ?
-                                        `<${trOrTd}>${sanitizedString(value)}</${trOrTd}>` :
-                                        `<${trOrTd} class="numeric">${value}</${trOrTd}>`
-                                ).join('') + '</tr>');
+                                lines.push('<tr>' + slicedValues.map(value => {
+                                    if (typeof value === 'string') {
+                                        return `<${trOrTd}>${sanitizedString(value)}</${trOrTd}>`;
+                                    } else if (typeof value === 'number') {
+                                        return `<${trOrTd} class="numeric">${value}</${trOrTd}>`;
+                                    } else { // undefined or null
+                                        return `<${trOrTd}></${trOrTd}>`;
+                                    }
+                                }).join('') + '</tr>');
                             }
                         }
                         lines.push('</tbody>');
@@ -513,11 +517,15 @@ ${tableTitle}
                         for (let row = 0; row < values[0].length; row++) {
                             lines.push('<tr>' + values.map((value, col) =>
                                 [col === keyIndex ? 'th' : 'td', value[row]]
-                            ).map(([trOrTd, value]) =>
-                                typeof value === 'string' ?
-                                    `<${trOrTd}>${sanitizedString(value)}</${trOrTd}>` :
-                                    `<${trOrTd} class="numeric">${value}</${trOrTd}>`
-                            ).join('') + '</tr>');
+                            ).map(([trOrTd, value]) => {
+                                if (typeof value === 'string') {
+                                    return `<${trOrTd}>${sanitizedString(value)}</${trOrTd}>`;
+                                } else if (typeof value === 'number') {
+                                    return `<${trOrTd} class="numeric">${value}</${trOrTd}>`;
+                                } else { // undefined or null
+                                    return `<${trOrTd}></${trOrTd}>`;
+                                }
+                            }).join('') + '</tr>');
                         }
                         lines.push('</tbody>');
                     }
@@ -684,7 +692,7 @@ mode:
         const node = this.parseResult?.nodes?.find(node => {
             return (
                 node.lineEnd >= line &&
-                (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'table' || node.type === 'scanData')
+                (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'tableData' || node.type === 'scanData')
             );
         });
         if (node) {

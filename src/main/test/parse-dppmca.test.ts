@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 
 import { parseDppmcaContent } from '../parsers/dppmca';
-import type { RawParseResult, TableNode } from '../parser';
+import type { RawParseResult, TableDataNode } from '../parser';
 import { getFixtureFileContent, rangeToArray } from './util';
 
 suite('DPPMCA parser', () => {
@@ -63,7 +63,7 @@ suite('DPPMCA parser', () => {
 
 	test('parses table blocks from the DPPMCA fixture', function () {
 		assert.ok(result.nodes);
-		const tables = result.nodes.filter((node): node is TableNode => node.type === 'table');
+		const tables = result.nodes.filter((node): node is TableDataNode => node.type === 'tableData');
 		assert.deepStrictEqual(tables.map(table => table.kind), [
 			'PMCA SPECTRUM',
 			'CALIBRATION',
