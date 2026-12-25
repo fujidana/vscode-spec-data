@@ -642,7 +642,8 @@
 				"editor.insertSpaces": false
 			},
 			"[dppmca]": {
-				"files.encoding": "windows1252"
+				"files.encoding": "windows1252",
+				"spec-data.preview.table.columnsPerRow": 0
 			}
 		}
 	},
