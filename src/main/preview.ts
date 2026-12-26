@@ -370,9 +370,9 @@ export class Preview {
     <title>spec data Preview (Failed to Parse)</title>
 </head>
 <body>
-<h2>${vscode.l10n.t('Failed to parse the file')}</h2>
-<p>${sanitizedString(this.uri.path)}</p>
-<p>${vscode.l10n.t('Check and fix the source file. You can use \"{0}\" command to open it with the default text editor.', commandStr)}</p>
+    <h2>${vscode.l10n.t('Failed to parse the file')}</h2>
+    <p>${sanitizedString(this.uri.path)}</p>
+    <p>${vscode.l10n.t('Check and fix the source file. You can use \"{0}\" command to open it with the default text editor.', commandStr)}</p>
 </body>
 </html>`;
         } else {
@@ -416,18 +416,22 @@ export class Preview {
     <title>spec data Preview</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
-        .graphDiv {
-            height: ${plotHeight}px;
-        }
+th {
+    text-align: left;
+}
+td.numeric {
+    text-align: right;
+}
+div.graphDiv {
+    height: ${plotHeight}px;
+}
     </style>
     <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'webview', 'plotly-cartesian.min.js'))}" defer></script>
     <script src="${webview.asWebviewUri(vscode.Uri.joinPath(Preview.extensionUri, 'dist', 'webview', 'webview-main.js'))}" defer></script>
 </head>
-<body>
-`;
+<body>`;
             const htmlFooter = `</body>
-</html>
-`;
+</html>`;
 
             const lines: string[] = [];
             let scanDataCount = 0;
@@ -445,33 +449,87 @@ export class Preview {
                     nameLists[node.kind] = node.values.map(value => sanitizedString(value));
                 } else if (node.type === 'scanHead') {
                     lines.push(`<h2 ${attributesForNode(node)}>Scan ${node.index}: <code>${sanitizedString(node.code)}</code></h2>`);
-                } else if (node.type === 'valueList') {
-                    const valueList = node.values;
-                    const headerList = (headerType === 'Name') ? nameLists['motor'] : (headerType === 'Mnemonic') ? mnemonicLists['motor'] : undefined;
+                } else if (node.type === 'valueList' || node.type === 'tableData') {
                     lines.push(`<div ${attributesForNode(node)}><div class="valueListDiv">`);
-                    if (headerList && (headerList.length !== valueList.length)) {
-                        lines.push('<p><em>The number of scan headers and data columns mismatched.</em></p>');
-                    } else {
-                        lines.push(`<p>
+
+                    let values: ((string | null)[] | (number | null)[])[];
+                    let keyIndex = -1;
+                    let tableTitle: string;
+                    let headers: string[] | undefined = undefined;
+
+                    if (node.type === 'valueList') {
+                        const headers = (headerType === 'Name') ? nameLists['motor'] : (headerType === 'Mnemonic') ? mnemonicLists['motor'] : undefined;
+                        if (headers === undefined) {
+                            values = [node.values];
+                        } else {
+                            if (node.values.length > 0 && (headers.length !== node.values.length)) {
+                                lines.push('<p><em>The number of scan headers and data columns mismatched.</em></p>');
+                                values = [node.values];
+                            } else {
+                                values = [headers, node.values];
+                                keyIndex = 0;
+                            }
+                        }
+                        tableTitle = 'Prescan Positions';
+                    } else { // if (node.type === 'tableData') {
+                        values = node.values;
+                        keyIndex = node.keyIndex ?? -1;
+                        tableTitle = sanitizedString(node.kind);
+                        headers = node.headers;
+                    }
+
+                    lines.push(`<p>
 <label>
 <input type="checkbox" class="showValueListInput"${hideTable ? '' : ' checked'} />
-Prescan Table
+${tableTitle}
 </label>
 </p>
-<table class="valueListTable"${hideTable ? ' hidden' : ''}>
-<caption>${sanitizedString(node.kind)}</caption>`);
-
-                        for (let row = 0; row < Math.ceil(valueList.length / columnsPerRow); row++) {
-                            if (headerList) {
-                                const headerListInRow = headerList.slice(row * columnsPerRow, Math.min((row + 1) * columnsPerRow, headerList.length));
-                                lines.push(`<tr>${headerListInRow.map(item => `<td><strong>${item}</td></strong>`).join('')}</tr>`);
+<table class="valueListTable"${hideTable ? ' hidden' : ''}>`);
+                    if (values.length === 0) {
+                        // Do nothing if the data is empty.
+                    } else if (columnsPerRow > 0) {
+                        // Display the table in which values of the same kind are aligned in rows.
+                        lines.push('<tbody>');
+                        for (let row = 0; row < Math.ceil(values[0].length / columnsPerRow); row++) {
+                            for (let col = 0; col < values.length; col++) {
+                                const trOrTd = (col === keyIndex) ? 'th' : 'td';
+                                const slicedValues = values[col].slice(row * columnsPerRow, Math.min((row + 1) * columnsPerRow, values[col].length));
+                                lines.push('<tr>' + slicedValues.map(value => {
+                                    if (typeof value === 'string') {
+                                        return `<${trOrTd}>${sanitizedString(value)}</${trOrTd}>`;
+                                    } else if (typeof value === 'number') {
+                                        return `<${trOrTd} class="numeric">${value}</${trOrTd}>`;
+                                    } else { // undefined or null
+                                        return `<${trOrTd}></${trOrTd}>`;
+                                    }
+                                }).join('') + '</tr>');
                             }
-                            const valueListInRow = valueList.slice(row * columnsPerRow, Math.min((row + 1) * columnsPerRow, valueList.length));
-                            lines.push(`<tr>${valueListInRow.map(item => `<td>${item}</td>`).join('')}</tr>`);
                         }
-                        lines.push(`</table>`);
+                        lines.push('</tbody>');
+                    } else {
+                        // Display the table in which values of the same kind are aligned in a single column.
+                        if (headers !== undefined && headers.length === values.length) {
+                            lines.push('<thead>');
+                            lines.push('<tr>' + headers.map((header) => `<th>${sanitizedString(header)}</th>`).join('') + '</tr>');
+                            lines.push('</thead>');
+                        }
+                        lines.push('<tbody>');
+                        for (let row = 0; row < values[0].length; row++) {
+                            lines.push('<tr>' + values.map((value, col) =>
+                                [col === keyIndex ? 'th' : 'td', value[row]]
+                            ).map(([trOrTd, value]) => {
+                                if (typeof value === 'string') {
+                                    return `<${trOrTd}>${sanitizedString(value)}</${trOrTd}>`;
+                                } else if (typeof value === 'number') {
+                                    return `<${trOrTd} class="numeric">${value}</${trOrTd}>`;
+                                } else { // undefined or null
+                                    return `<${trOrTd}></${trOrTd}>`;
+                                }
+                            }).join('') + '</tr>');
+                        }
+                        lines.push('</tbody>');
                     }
-                    lines.push(`</div></div>`);
+                    lines.push(`</table></div></div>`);
                 } else if (node.type === 'scanData') {
                     const data = node.data;
                     const headers = node.headers;
@@ -634,7 +692,7 @@ mode:
         const node = this.parseResult?.nodes?.find(node => {
             return (
                 node.lineEnd >= line &&
-                (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'scanData')
+                (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'tableData' || node.type === 'scanData')
             );
         });
         if (node) {
