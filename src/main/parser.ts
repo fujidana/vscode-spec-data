@@ -103,7 +103,7 @@ export function parseDocument(document: vscode.TextDocument, diagnosticCollectio
     let language: SupportedLanguage | undefined;
 
     if (vscode.languages.match(SPEC_DATA_FILTER, document)) {
-        rawParseResult = parseSpecDataContent(document.getText(), token);
+        rawParseResult = parseSpecDataContent(document.getText());
         language = SPEC_DATA_FILTER.language;
     } else if (vscode.languages.match(CSV_COLUMN_FILTER, document)) {
         rawParseResult = parseCsvContent(document.getText(), CSV_COLUMN_FILTER.language, token);

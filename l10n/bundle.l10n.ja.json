@@ -18,8 +18,6 @@
   "Index is not consecutive.": "インデックスが連続していません。",
   "Index is not starting with 0.": "インデックスが0で始まっていません。",
   "Column count in this line ({0}) does not match the value in the preceding \"#N\" line.": "この行の列数 {0} は、前の \"#N\" 行の値と一致しません。",
-  "Column count in this line ({0}) does not match that in the preceding \"#L\" line.": "この行の列数 {0} は、前の \"#L\" 行の列数と一致しません。",
-  "Column count in this line ({0}) does not match that of the preceding data array.": "この行の列数 {0} は、前のデータ配列の列数と一致しません。",
   "Expected a line that conforms to the format like \"KEY=VALUE; DESCRIPTION\" in {0} block.": "{0} ブロック中の行が \"KEY=VALUE; DESCRIPTION\" のような書式ではありません。",
   "Unsupported block name: {0}.": "サポートされていないブロック名です: {0}。",
   "Mismatched with opening block name: {0}.": "開始ブロックの名前{0}と一致しません。",
