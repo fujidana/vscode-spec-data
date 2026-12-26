@@ -121,7 +121,7 @@ export function parseDocument(document: vscode.TextDocument, diagnosticCollectio
         rawParseResult = parseDppmcaContent(document.getText());
         language = DPPMCA_FILTER.language;
     } else if (vscode.languages.match(CHIPLOT_FILTER, document)) {
-        rawParseResult = parseChiplotContent(document.getText(), token);
+        rawParseResult = parseChiplotContent(document.getText());
         language = CHIPLOT_FILTER.language;
     } else {
         const diagnostics = [new vscode.Diagnostic(
