@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { transposeMatrix } from './util';
 import type { CsvLanguage, RawParseResult, Node, AxisIndexes } from '../parser';
 
 /**
@@ -9,10 +10,7 @@ import type { CsvLanguage, RawParseResult, Node, AxisIndexes } from '../parser';
  * - Fixed-width format using continuous whitespaces as a delimiter
  * - character-separated-values format using a horizontal tab, a whitespace, or a comma as a delimiter.
  */
-export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken): RawParseResult | undefined;
-export function parseCsvContent(text: string, language: CsvLanguage, token?: undefined): RawParseResult;
-export function parseCsvContent(text: string, language: CsvLanguage, token: vscode.CancellationToken | undefined): RawParseResult | undefined;
-export function parseCsvContent(text: string, language: CsvLanguage, token?: vscode.CancellationToken): RawParseResult | undefined {
+export function parseCsvContent(text: string, language: CsvLanguage): RawParseResult {
     const lines = text.split(/\r\n|\n/);
     const lineCount = lines.length;
 
@@ -33,8 +31,6 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
     // and the rest of lines are parsed using `parseFloat` for simplicity and performance.
 
     for (let lineNumber = 0; lineNumber < lineCount; lineNumber++) {
-        if (token?.isCancellationRequested) { return undefined; }
-
         const line = lines[lineNumber];
 
         if (line.trim().length === 0) {
@@ -254,6 +250,12 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
 
     if (nodes.some(node => node.type === 'scanData')) {
         return { nodes, diagnostics };
+    } else {
+        diagnostics.push(new vscode.Diagnostic(
+            new vscode.Range(0, 0, 0, 0),
+            vscode.l10n.t('Missing data.'),
+        ));
+        return { nodes: undefined, diagnostics };
     }
 
     function makeScanDataNode(columnWise: boolean, headers: string[] | undefined, data: number[][], lineStart: number, lineEnd: number, defaultAxes?: AxisIndexes): Node {
@@ -262,7 +264,7 @@ export function parseCsvContent(text: string, language: CsvLanguage, token?: vsc
         if (columnWise) { // language !== 'csv-row'
             subtype = 'matrix-yx';
             // Transpose the two-dimensional data array.
-            data = data[0].map((_, colIndex) => data.map(row => row[colIndex]));
+            data = transposeMatrix(data);
             // Create a header if not exists.
             if (!headers) {
                 headers = Array(data.length).fill(0).map((_x, i) => `column ${i}`);

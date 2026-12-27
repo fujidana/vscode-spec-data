@@ -141,8 +141,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             // console.log('Document opened: ', vscode.workspace.asRelativePath(document.uri));
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
                 const uri = document.uri;
-                const parseResult = parseDocument(document, this.diagnosticCollection);
+                const parseResult = parseDocument(document);
                 this.parseResultMap.set(uri.toString(), parseResult);
+                this.diagnosticCollection.set(uri, parseResult.diagnostics);
 
                 // Reload the content of the preview when the language ID is 
                 // manually changed. A newly opened document usually does not
@@ -162,8 +163,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             const document = event.document;
             const uri = document.uri;
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
-                const parseResult = parseDocument(document, this.diagnosticCollection);
+                const parseResult = parseDocument(document);
                 this.parseResultMap.set(uri.toString(), parseResult);
+                this.diagnosticCollection.set(uri, parseResult.diagnostics);
 
                 const config = vscode.workspace.getConfiguration('spec-data.preview', document);
                 if (config.get<string>('reloadOnUpdate', 'onSave') === 'onEdit') {
@@ -207,7 +209,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event handler triggered when the active text editor changes. */
+        /** Handle `window.onDidChangeActiveTextEditor` events. */
         const activeTextEditorChangeListener = (editor: vscode.TextEditor | undefined) => {
             const livePreview = Preview.livePreview;
             // console.log('Active text editor changed: ', editor?.document.uri ? vscode.workspace.asRelativePath(editor.document.uri) : undefined);
@@ -221,7 +223,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event handler triggered when the visible ranges of a text editor change. */
+        /** Handles 'window.onDidChangeTextEditorVisibleRanges' events. */
         const textEditorVisibleRangesChangeListener = (event: vscode.TextEditorVisibleRangesChangeEvent) => {
             const now = Date.now();
             const document = event.textEditor.document;
@@ -244,8 +246,8 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event listener for when the configuration changes. */
-        const configurationChangeListner = (event: vscode.ConfigurationChangeEvent) => {
+        /** Handle `workspace.onDidChangeConfiguration` events. */
+        const configurationChangeListener = (event: vscode.ConfigurationChangeEvent) => {
             if (event.affectsConfiguration('spec-data.preview.scrollEditorWithPreview')) {
                 const flag = vscode.workspace.getConfiguration('spec-data.preview').get<boolean>('scrollEditorWithPreview', true);
                 Preview.previews.forEach(preview => { preview.enableEditorScroll = flag; });
@@ -273,7 +275,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             }
         };
 
-        /** Event listener for when the active color theme changes. */
+        /** Handle `window.onDidChangeActiveColorTheme` events. */
         const activeColorThemeChangeListener = (colorTheme: vscode.ColorTheme) => {
             if (Preview.colorThemeKind !== colorTheme.kind) {
                 Preview.colorThemeKind = colorTheme.kind;
@@ -293,8 +295,9 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
         // the extension supports.
         for (const document of vscode.workspace.textDocuments) {
             if (vscode.languages.match(DOCUMENT_SELECTOR, document)) {
-                const parseResult = parseDocument(document, this.diagnosticCollection);
+                const parseResult = parseDocument(document);
                 this.parseResultMap.set(document.uri.toString(), parseResult);
+                this.diagnosticCollection.set(document.uri, parseResult.diagnostics);
             }
         }
 
@@ -331,7 +334,7 @@ export class Controller implements vscode.FoldingRangeProvider, vscode.DocumentS
             vscode.window.onDidChangeActiveTextEditor(activeTextEditorChangeListener),
             vscode.window.onDidChangeTextEditorVisibleRanges(textEditorVisibleRangesChangeListener),
             vscode.window.onDidChangeActiveColorTheme(activeColorThemeChangeListener),
-            vscode.workspace.onDidChangeConfiguration(configurationChangeListner),
+            vscode.workspace.onDidChangeConfiguration(configurationChangeListener),
             // Other disposables.
             this.diagnosticCollection,
         );
