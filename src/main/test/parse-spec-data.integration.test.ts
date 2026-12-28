@@ -5,18 +5,18 @@ import { parseSpecDataContent } from '../parsers/spec-data';
 import type { RawParseResult } from '../parser';
 import { getFixtureFileContent, rangeToArray } from './util';
 
-suite('spec-data parser', () => {
+suite('spec-data parser', function () {
 	let lines: string[];
 	let result: RawParseResult;
 	let expectedScanBlocks: { start: number, end: number }[];
 	let expectedDocumentSymbolBlocks: { name: string, detail: string, start: number, end: number, selectionEnd: number }[];
 
-	suiteSetup(async () => {
+	suiteSetup('load a fixture file and prepare the test data', async function () {
 		const extension = vscode.extensions.getExtension('fujidana.spec-data')!;
 		assert.ok(extension, 'Extension is not installed');
 
 		const content = await getFixtureFileContent('spec-data_ok_01.spec');
-		lines = content.split(/\r\n|\n/);
+		lines = content.split(/\r?\n/);
 		result = parseSpecDataContent(content);
 
 		expectedScanBlocks = [];

@@ -18,8 +18,6 @@
   "Index is not consecutive.": "インデックスが連続していません。",
   "Index is not starting with 0.": "インデックスが0で始まっていません。",
   "Column count in this line ({0}) does not match the value in the preceding \"#N\" line.": "この行の列数 {0} は、前の \"#N\" 行の値と一致しません。",
-  "Column count in this line ({0}) does not match that in the preceding \"#L\" line.": "この行の列数 {0} は、前の \"#L\" 行の列数と一致しません。",
-  "Column count in this line ({0}) does not match that of the preceding data array.": "この行の列数 {0} は、前のデータ配列の列数と一致しません。",
   "Expected a line that conforms to the format like \"KEY=VALUE; DESCRIPTION\" in {0} block.": "{0} ブロック中の行が \"KEY=VALUE; DESCRIPTION\" のような書式ではありません。",
   "Unsupported block name: {0}.": "サポートされていないブロック名です: {0}。",
   "Mismatched with opening block name: {0}.": "開始ブロックの名前{0}と一致しません。",
@@ -27,10 +25,10 @@
   "Mismatched line length.": "行の長さが一致しません。",
   "Expected a whitespace as a delimiter.": "区切り文字の空白がありません。",
   "Mismatched column count.": "列数が一致しません。",
+  "Missing data.": "データがありません。",
   "Too few lines.": "行数が少なすぎます。",
   "Data row count is not found.": "データ行数が見つかりません。",
   "Invalid data row count.": "無効なデータ行数です。",
   "Too few columns.": "列数が少なすぎます。",
-  "Expected {0} columns but found {1}.": "期待される列数 {0} ですが、見つかった列数は {1} です。",
   "Value not equal to number of rows in the following data block ({0}).": "値が後のデータブロックの行数 {0} と一致しません。"
 }

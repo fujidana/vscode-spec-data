@@ -5,18 +5,18 @@ import { parseDppmcaContent } from '../parsers/dppmca';
 import type { RawParseResult, TableDataNode } from '../parser';
 import { getFixtureFileContent, rangeToArray } from './util';
 
-suite('DPPMCA parser', () => {
+suite('DPPMCA parser', function () {
 	let result: RawParseResult;
 	let lines: string[];
 	let expectedBlocks: { name: string, start: number, end: number }[];
 
-	suiteSetup(async () => {
+	suiteSetup('loads a fixture file and prepares the test data', async function () {
 		const extension = vscode.extensions.getExtension('fujidana.spec-data')!;
 		assert.ok(extension, 'Extension is not installed');
 
 		const content = await getFixtureFileContent('dppmca_ok_01.mca');
 		result = parseDppmcaContent(content);
-		lines = content.split(/\r\n|\n/);
+		lines = content.split(/\r?\n/);
 
 		const headerLineMap: Map<string, number> = new Map();
 		for (const [lineNumber, line] of lines.entries()) {

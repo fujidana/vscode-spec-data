@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { transposeMatrix, validate2DArraySize } from './util';
 import type { RawParseResult, Node } from '../parser';
 
 /**
@@ -14,15 +15,9 @@ import type { RawParseResult, Node } from '../parser';
  * 
  * The separator at 4th line and data rows is one or more spaces or a comma.
  * @param text Text content.
- * @param token A cancellation token.
- * @returns The result of parsing. If cancelled, return `undefined`.
+ * @returns The result of parsing.
  */
-export function parseChiplotContent(text: string, token: vscode.CancellationToken): RawParseResult | undefined;
-export function parseChiplotContent(text: string, token?: undefined): RawParseResult;
-export function parseChiplotContent(text: string, token: vscode.CancellationToken | undefined): RawParseResult | undefined;
-export function parseChiplotContent(text: string, token?: vscode.CancellationToken): RawParseResult | undefined {
-    if (token?.isCancellationRequested) { return undefined; }
-
+export function parseChiplotContent(text: string): RawParseResult {
     const lines = text.split(/\n|\r\n/);
     const lineCount = lines.length;
     const diagnostics: vscode.Diagnostic[] = [];
@@ -38,7 +33,7 @@ export function parseChiplotContent(text: string, token?: vscode.CancellationTok
     let rowCount = 0;
     let rowCountRange: vscode.Range;
     const title = lines[0].trim();
-    const headers = [lines[1], lines[2]].map(line => line.trim().split(/\s*,\s*|\s{2,}/)).flat();
+    const headers = (lines[1] + '  ' + lines[2]).trim().split(/\s{2,}/);
     const matches = lines[3].match(/^(\s*)(\S+)(?=\s+|$)/);
     if (!matches) {
         rowCountRange = new vscode.Range(3, 0, 3, lines[3].length);
@@ -63,19 +58,21 @@ export function parseChiplotContent(text: string, token?: vscode.CancellationTok
         }
     }
 
-    // const emptyLineRegex = /^\s*$/;
-    const separatorRegex = /\s*,\s*|\s+/;
-    const parseLine = (line: string) => {
-        return line.trim().split(separatorRegex).map(
-            cell => parseFloat(cell)
-        );
+    const parseLine = (line: string): number[] => {
+        const trimmedLine = line.trim();
+        return trimmedLine.length === 0 ?
+            [] :
+            trimmedLine.split(/\s+/).map(cell => parseFloat(cell));
     };
 
     // Read the first line of data and check the number of columns.
     let lineNumber = 4;
-    let line = lines[lineNumber];
-    let cells = parseLine(line);
-    if (cells.length < 2) {
+    const line = lines[lineNumber];
+    const array2d: number[][] = [];
+    array2d.push(parseLine(line));
+    const columnCount = array2d[0].length;
+
+    if (array2d[0].length < 2) {
         diagnostics.push(new vscode.Diagnostic(
             new vscode.Range(lineNumber, 0, lineNumber, line.length),
             vscode.l10n.t('Too few columns.'),
@@ -83,57 +80,40 @@ export function parseChiplotContent(text: string, token?: vscode.CancellationTok
         ));
         return { nodes: undefined, diagnostics };
     }
-    const columnCount = cells.length;
-    const data: number[][] = [];
-    data.push(cells);
 
-    // Read the rest of lines and check the number of columns.
+    // Read the rest of lines.
     for (lineNumber = 5; lineNumber < lineCount; lineNumber++) {
-        line = lines[lineNumber];
-        if (line.length === 0) {
+        const line = lines[lineNumber];
+        // If the last line is empty, ignore it.
+        if (lineNumber === lineCount - 1 && line.trim().length === 0) {
             break;
         }
-        cells = parseLine(line);
-
-        if (cells.length !== columnCount) {
-            diagnostics.push(new vscode.Diagnostic(
-                new vscode.Range(lineNumber, 0, lineNumber, line.length),
-                vscode.l10n.t('Expected {0} columns but found {1}.', columnCount, cells.length),
-                vscode.DiagnosticSeverity.Warning,
-            ));
-            while (cells.length < columnCount) {
-                cells.push(NaN);
-            }
-            cells.length = columnCount;
-        }
-        data.push(cells);
+        array2d.push(parseLine(line));
     }
 
-    if (rowCount > 0 && data.length !== rowCount) {
+    // Normalize the number of columns in each row.
+    diagnostics.push(...validate2DArraySize(array2d, columnCount, NaN, 4, lines));
+
+    if (rowCount > 0 && array2d.length !== rowCount) {
         diagnostics.push(new vscode.Diagnostic(
             rowCountRange,
-            vscode.l10n.t('Value not equal to number of rows in the following data block ({0}).', data.length),
+            vscode.l10n.t('Value not equal to number of rows in the following data block ({0}).', array2d.length),
             vscode.DiagnosticSeverity.Warning,
         ));
     }
 
-    // transpose the two-dimensional data array
-    const data2 = data[0].map((_, colIndex) => data.map(row => row[colIndex]));
-
-    // adjust the number of headers (axis labels) to that of data columns
-    let headers2;
+    // Adjust the number of headers (axis labels) to match the number of columns.
     if (headers.length < columnCount) {
-        headers2 = headers;
         for (let index = headers.length; index < columnCount; index++) {
-            headers2.push(`[column ${index.toString()}]`);
+            headers.push(`[column ${index.toString()}]`);
         }
     } else {
-        headers2 = headers.slice(0, columnCount);
+        headers.length = columnCount;
     }
 
     const nodes: Node[] = [];
     nodes.push({ type: 'file', lineStart: 0, lineEnd: 0, value: title });
-    nodes.push({ type: 'scanData', subtype: 'serial', lineStart: 4, lineEnd: lineNumber, headers: headers2, data: data2 });
+    nodes.push({ type: 'scanData', subtype: 'serial', lineStart: 4, lineEnd: lineNumber, headers: headers, data: transposeMatrix(array2d) });
 
     return { nodes, diagnostics };
 }

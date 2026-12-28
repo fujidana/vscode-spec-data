@@ -1,15 +1,15 @@
 import * as vscode from 'vscode';
 
+import { transposeMatrix, validate2DArraySize } from './util';
 import type { RawParseResult, Node, ScanHeadNode, ScanParameter } from '../parser';
 
 /**
  * Parses spec-data content.
+ * @param text The text content of the spec-data file.
+ * @returns The result of parsing.
  */
-export function parseSpecDataContent(text: string, token: vscode.CancellationToken): RawParseResult | undefined;
-export function parseSpecDataContent(text: string, token?: undefined): RawParseResult;
-export function parseSpecDataContent(text: string, token: vscode.CancellationToken | undefined): RawParseResult | undefined;
-export function parseSpecDataContent(text: string, token?: vscode.CancellationToken): RawParseResult | undefined {
-    const lines = text.split(/\n|\r\n/);
+export function parseSpecDataContent(text: string): RawParseResult {
+    const lines = text.split(/\r?\n/);
     const lineCount = lines.length;
 
     const nodes: Node[] = [];
@@ -35,12 +35,9 @@ export function parseSpecDataContent(text: string, token?: vscode.CancellationTo
 
     let prevNodeIndex = -1;
     let columnCountInHeader = -1;
-    let columnCountInBody = -1;
     let prevScanHeadNode: ScanHeadNode | undefined;
 
     for (let lineNumber = 0; lineNumber < lineCount; lineNumber++) {
-        if (token?.isCancellationRequested) { return undefined; }
-
         const line = lines[lineNumber];
         let matches: RegExpMatchArray | null;
 
@@ -150,37 +147,17 @@ export function parseSpecDataContent(text: string, token?: vscode.CancellationTo
                 // The separator between respective motors and counters are 1 whitespace.
                 // const rows = blockline.split('  ', 2).map(a => a.split(' ')).reduce((a, b) => a.concat(b));
                 const rows = blockline.trim().split(/ {1,}|\t/);
-                if (columnCountInBody === -1) {
-                    // In case the first line of the scan body, compare the line number of the header part (#L).
-                    // This mismatch can happen owing to spec's bug around `roisetup` and `disable` commands.
-                    // So in this case, just show a message and do not stop parsing.
-                    if (rows.length !== headers.length) {
-                        diagnostics.push(new vscode.Diagnostic(
-                            new vscode.Range(lineNumber + 1, 0, lineNumber + 1, blockline.length),
-                            vscode.l10n.t('Column count in this line ({0}) does not match that in the preceding "#L" line.', rows.length),
-                            vscode.DiagnosticSeverity.Warning,
-                        ));
-                    }
-                    columnCountInBody = rows.length;
-                } else if (rows.length !== columnCountInBody) {
-                    // In case the second or any later lines, compare with the first line.
-                    diagnostics.push(new vscode.Diagnostic(
-                        new vscode.Range(lineNumber + 1, 0, lineNumber + 1, blockline.length),
-                        vscode.l10n.t('Column count in this line ({0}) does not match that of the preceding data array.', rows.length),
-                    ));
-                    return { nodes: undefined, diagnostics };
-                }
                 data0.push(rows.map(item => parseFloat(item)));
             }
+            diagnostics.push(...validate2DArraySize(data0, headers.length, NaN, lineStart + 1, lines));
             // Transpose the two-dimensional data array.
-            const data = data0.length > 0 ? data0[0].map((_, colIndex) => data0.map(row => row[colIndex])) : data0;
+            const data = transposeMatrix(data0);
 
             const parameter = prevScanHeadNode ? _parseSpecScanParameter(prevScanHeadNode.code) : undefined;
 
             // Add the scan data to the nodes.
             nodes.push({ type: 'scanData', subtype: 'serial', lineStart: lineStart, lineEnd: lineNumber, headers, data, parameter });
             columnCountInHeader = -1;
-            columnCountInBody = -1;
         } else if ((matches = line.match(unknownRegex)) !== null) {
             nodes.push({ type: 'unknown', lineStart: lineNumber, lineEnd: lineNumber, kind: matches[1], value: matches[2] });
         }

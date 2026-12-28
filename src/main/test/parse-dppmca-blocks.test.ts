@@ -4,7 +4,7 @@ import { parseDppmcaContent } from '../parsers/dppmca';
 import type { TableDataNode } from '../parser';
 import { rangeToArray } from './util';
 
-suite('DPPMCA block parsing', () => {
+suite('DPPMCA block parsing', function () {
 	test('closes DATA blocks with bare and matching named END headers', function () {
 		for (const endHeader of ['<<END>>', '<<DATA END>>']) {
 			const parsed = parseDppmcaContent(`<<DATA>>\n42\n${endHeader}`);
@@ -54,10 +54,10 @@ suite('DPPMCA block parsing', () => {
 		assert.ok(parsed.nodes);
 		const calibration = parsed.nodes.find((node): node is TableDataNode => node.type === 'tableData' && node.kind === 'CALIBRATION');
 		assert.ok(calibration);
-		assert.deepStrictEqual(calibration.values, [[1, 3], [NaN, 4]]);
+		assert.deepStrictEqual(calibration.values, [[1, 3], [null, 4]]);
 	});
 
-	test('pads missing DPP status values with an empty string and keeps parsing', function () {
+	test('pads missing DPP status values with null and keeps parsing', function () {
 		const parsed = parseDppmcaContent('<<DPP STATUS>>\nDevice Type: PX5\nMissing Value\n<<END>>');
 		assert.strictEqual(parsed.diagnostics.length, 1);
 		assert.deepStrictEqual(rangeToArray(parsed.diagnostics[0].range), [2, 0, 2, 13]);
@@ -66,7 +66,7 @@ suite('DPPMCA block parsing', () => {
 		assert.ok(status);
 		assert.deepStrictEqual(status.values, [
 			['Device Type', 'Missing Value'],
-			['PX5', ''],
+			['PX5', null],
 		]);
 	});
 

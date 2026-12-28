@@ -89,54 +89,42 @@ interface ParseFailure {
 };
 
 /**
- * Parse a text document.
- * @param document The text document to parse.
- * @param diagnosticCollection The diagnostic collection to update.
- * @param token A cancellation token.
- * @returns The result of parsing. If cancelled, return `undefined`.
+ * Parse the content of a text document.
+ * @param document 
+ * @returns The parse result.
  */
-export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token: vscode.CancellationToken): ParseResult | undefined;
-export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: undefined): ParseResult;
-export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token: vscode.CancellationToken | undefined): ParseResult | undefined;
-export function parseDocument(document: vscode.TextDocument, diagnosticCollection: vscode.DiagnosticCollection, token?: vscode.CancellationToken): ParseResult | undefined {
+export function parseDocument(document: vscode.TextDocument): ParseResult {
     let rawParseResult: RawParseResult | undefined;
     let language: SupportedLanguage | undefined;
 
     if (vscode.languages.match(SPEC_DATA_FILTER, document)) {
-        rawParseResult = parseSpecDataContent(document.getText(), token);
+        rawParseResult = parseSpecDataContent(document.getText());
         language = SPEC_DATA_FILTER.language;
     } else if (vscode.languages.match(CSV_COLUMN_FILTER, document)) {
-        rawParseResult = parseCsvContent(document.getText(), CSV_COLUMN_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), CSV_COLUMN_FILTER.language);
         language = CSV_COLUMN_FILTER.language;
     } else if (vscode.languages.match(CSV_ROW_FILTER, document)) {
-        rawParseResult = parseCsvContent(document.getText(), CSV_ROW_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), CSV_ROW_FILTER.language);
         language = CSV_ROW_FILTER.language;
     } else if (vscode.languages.match(CSV_FILTER, document)) {
-        rawParseResult = parseCsvContent(document.getText(), CSV_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), CSV_FILTER.language);
         language = CSV_FILTER.language;
     } else if (vscode.languages.match(TSV_FILTER, document)) {
-        rawParseResult = parseCsvContent(document.getText(), TSV_FILTER.language, token);
+        rawParseResult = parseCsvContent(document.getText(), TSV_FILTER.language);
         language = TSV_FILTER.language;
     } else if (vscode.languages.match(DPPMCA_FILTER, document)) {
         rawParseResult = parseDppmcaContent(document.getText());
         language = DPPMCA_FILTER.language;
     } else if (vscode.languages.match(CHIPLOT_FILTER, document)) {
-        rawParseResult = parseChiplotContent(document.getText(), token);
+        rawParseResult = parseChiplotContent(document.getText());
         language = CHIPLOT_FILTER.language;
     } else {
         const diagnostics = [new vscode.Diagnostic(
             new vscode.Range(0, 0, 0, 0),
             vscode.l10n.t('Unsupported language: {0}.', document.languageId),
         )];
-        diagnosticCollection.set(document.uri, diagnostics);
         return { version: document.version, language: document.languageId, nodes: undefined, diagnostics };
     }
 
-    // Update the diagnostics for the document unless parsing is cancelled.
-    if (rawParseResult === undefined) {
-        return undefined;
-    } else {
-        diagnosticCollection.set(document.uri, rawParseResult.diagnostics);
-        return { version: document.version, language, ...rawParseResult };;
-    }
+    return { version: document.version, language, ...rawParseResult };
 }

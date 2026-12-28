@@ -115,12 +115,12 @@ suite('Chiplot parser', () => {
 			range: rangeToArray(diagnostic.range),
 		})), [
 			{
-				message: 'Expected 2 columns but found 3.',
+				message: 'Expected 2 fields per line, but found 3.',
 				severity: vscode.DiagnosticSeverity.Warning,
 				range: [6, 0, 6, 7],
 			},
 			{
-				message: 'Expected 2 columns but found 1.',
+				message: 'Expected 2 fields per line, but found 1.',
 				severity: vscode.DiagnosticSeverity.Warning,
 				range: [12, 0, 12, 3],
 			},
