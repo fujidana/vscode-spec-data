@@ -3,7 +3,7 @@ import * as assert from 'assert';
 import { parseCsvContent } from '../parsers/csv';
 import { getFixtureFileContent } from './util';
 
-suite('CSV parser', () => {
+suite('CSV parser', function() {
 	const fixtures = [
 		{ name: 'csv-column_ok_01.tsv', format: 'tab-separated' },
 		{ name: 'csv-column_ok_02.csv', format: 'comma-separated' },
