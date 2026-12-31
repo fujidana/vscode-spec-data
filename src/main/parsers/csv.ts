@@ -3,6 +3,26 @@ import * as vscode from 'vscode';
 import { transposeMatrix } from './util';
 import type { CsvLanguage, RawParseResult, Node, AxisIndexes } from '../parser';
 
+const QUOTED_STRING_REGEX = /(?:"(?:[^"]|"")*")/;
+const NUMBER_REGEX = /(?:[-+]?(?:(?:\d+(?:\.\d+)?(?:[Ee][-+]?\d+)?)|[Ii]nf(?:inity)?|nan|NAN|NaN))/;
+
+const CSV_LINE_DETECT_REGEXP = new RegExp(
+    String.raw`^${NUMBER_REGEX.source}(?<delimiter>[,\t ]|$)|(?<delimiter>[,\t ])${NUMBER_REGEX.source}(?:\k<delimiter>|$)`,
+);
+const SCAN_LINE_REGEXP = /^(Scan\s+(\d+)\s{3}(\S.*?)\s{3})(?:(file\s*=\s*)(\S.*?)|\*\*NO DATA FILE\*\*)(?=\s{2})\s+(\S.*?)\s{2}user\s*=\s*(\S.*)$/;
+
+const FWF_LINE_REGEXP = new RegExp(String.raw`(?<cell>(?: *)(?<value>${NUMBER_REGEX.source}))(?: |$)`, 'gy');
+
+type FwfLineParseResult = { values: number[], indices: number[] };
+
+type BlockParseResult = {
+    lineEnd: number,
+    headers: string[] | undefined,
+    values: number[][],
+    diagnostics: vscode.Diagnostic[],
+    defaultAxes?: AxisIndexes,
+};
+
 /**
  * Parses CSV content.
  * 
@@ -11,48 +31,47 @@ import type { CsvLanguage, RawParseResult, Node, AxisIndexes } from '../parser';
  * - character-separated-values format using a horizontal tab, a whitespace, or a comma as a delimiter.
  */
 export function parseCsvContent(text: string, language: CsvLanguage): RawParseResult {
-    const lines = text.split(/\r\n|\n/);
+    const lines = text.split(/\r?\n/);
     const lineCount = lines.length;
+    const columnWise = language !== 'csv-row';
 
     const nodes: Node[] = [];
     const diagnostics: vscode.Diagnostic[] = [];
 
-    const SCAN_LINE_REGEXP = /^(Scan\s+(\d+)\s{3}(\S.*?)\s{3})(?:(file\s*=\s*)(\S.*?)|\*\*NO DATA FILE\*\*)(?=\s{2})\s+(\S.*?)\s{2}user\s*=\s*(\S.*)$/;
-    let scanHeadMatch: RegExpMatchArray | null;
     let isSpecOutput = false;
-
-    // TODO: Parsing numeric values more strictly.
-    // JavaScript has two built-in functions to parse numeric values from a string: `parseFloat` and `Number`.
-    // The former parses a number at the beginning of the string and ignores the rest, 
-    // while the latter parses the whole string and returns NaN if it contains non-numeric characters.
-    // Another difference is that the former returns 0 for an empty string, while the latter returns NaN.
-    // Therefore, each function has good and bad points for parsing cells strictly.
-    // Currently only the first line in the data block is strictly validated using regular expressions,
-    // and the rest of lines are parsed using `parseFloat` for simplicity and performance.
 
     for (let lineNumber = 0; lineNumber < lineCount; lineNumber++) {
         const line = lines[lineNumber];
 
+        // Skip an empty line.
         if (line.trim().length === 0) {
-            // Skip an empty line.
+            continue;
+        }
 
-        } else if (line.startsWith('#')) {
-            // Append the text to the nodes unless it's a mode line.
+        // Parse a comment line.
+        if (line.startsWith('#')) {
+            // Append the text to the nodes unless it's a mode line at the beginning of the file.
             if (lineNumber === 0 && /^#\s*(.*)\bmode\s*:\s*csv-(column|row)\b/.test(line)) {
                 // Simply skip.
             } else {
                 nodes.push({ type: 'comment', lineStart: lineNumber, lineEnd: lineNumber, value: line.substring(1) });
             }
+            continue;
+        }
 
-        } else if (lineNumber + 2 < lineCount && lines[lineNumber + 2].trim().length === 0 && (scanHeadMatch = line.match(SCAN_LINE_REGEXP)) !== null) {
+        // Parse a line that looks like a spec screen output.
+        const scanHeadMatch = line.match(SCAN_LINE_REGEXP);
+        if (lineNumber + 2 < lineCount && lines[lineNumber + 2].trim().length === 0 && scanHeadMatch !== null) {
             // Treat specially for the case of spec screen output.
             nodes.push({ type: 'file', lineStart: lineNumber, lineEnd: lineNumber, value: scanHeadMatch[5] ?? '**NO DATA FILE**' });
             nodes.push({ type: 'scanHead', lineStart: lineNumber, lineEnd: lineNumber, index: parseInt(scanHeadMatch[2]), code: lines[lineNumber + 1] });
             nodes.push({ type: 'date', lineStart: lineNumber, lineEnd: lineNumber, value: scanHeadMatch[3] });
             lineNumber += 2;
             isSpecOutput = true;
+            continue;
+        }
 
-        } else if (language === 'csv-row' && line.startsWith('@A ')) {
+        if (language === 'csv-row' && line.startsWith('@A ')) {
             // If the line starts with "@A", it is data in ESRF's MCA format.
             // Trim the prefix ("@A") and concatenate lines that end with a backslash.
             const lineStart = lineNumber;
@@ -65,187 +84,55 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
 
             if (cells.length === 0) { continue; }
             const data: number[][] = [cells.map(cell => parseFloat(cell))];
-            nodes.push(makeScanDataNode(language !== 'csv-row', undefined, data, lineStart, lineNumber));
-
-        } else {
-            // First try to detect fixed-width format if the line contains 
-            // multiple whitespaces or starts with a whitespace, and the
-            // next line has the same length.
-            if (
-                (line.startsWith(' ') || line.includes('  ')) &&
-                lineNumber + 1 < lineCount &&
-                line.length === lines[lineNumber + 1].length
-            ) {
-                const indexesInRow: [number, number, number][] = [];
-                const dataInRow0: number[] = [];
-                const fwfMatchAll = line.matchAll(/(( *)([+\-]?(?:\d+(?:\.\d+)?(?:e[+\-]?\d+)?)|inf(?:inity)?|nan))( |$)/igy);
-                for (const match of fwfMatchAll) {
-                    indexesInRow.push([match.index, match.index + match[1].length, match.index + match[0].length]);
-                    dataInRow0.push(parseFloat(match[3]));
-                }
-
-                // Regard as a fixed-width format if the line perfectly matches the pattern
-                // (reaching the end of line after the last match), 
-                if (indexesInRow.length !== 0 && indexesInRow[indexesInRow.length - 1][2] === line.length) {
-                    const data: number[][] = [dataInRow0];
-                    let headers: string[] | undefined = undefined;
-                    let defaultAxes: AxisIndexes | undefined = undefined;
-
-                    // If the previous line has the same line length and delimiter positions,
-                    // treat it as a header lines for columns.
-                    if (lineNumber > 0 && lines[lineNumber - 1].length === line.length) {
-                        const prevLine = lines[lineNumber - 1];
-                        const tmpHeaders: string[] = [];
-                        let isPrevLineHeader = indexesInRow.every(([start, end0, end1]) => {
-                            tmpHeaders.push(prevLine.substring(start, end0));
-                            return (end0 === end1 || prevLine.substring(end0, end1) === ' ');
-                        });
-                        isPrevLineHeader = isPrevLineHeader && tmpHeaders.every(header => header.trimEnd() === header);
-                        if (isPrevLineHeader) {
-                            const prevNode = nodes[nodes.length - 1];
-                            if (prevNode && (prevNode.type === 'comment' || prevNode.type === 'unknown') && prevNode.lineStart === lineNumber - 1) {
-                                nodes.pop();
-                            }
-
-                            // In the case of spec screen output, set the default axes for plotting.
-                            if (
-                                isSpecOutput &&
-                                tmpHeaders.length > 2 &&
-                                tmpHeaders[0].trimStart() === '#' && tmpHeaders[0].length >= 3
-                            ) {
-                                // Guess the main counter (DET) from the column width.
-
-                                // The widths of columns in spec output are not equal to each other,
-                                // so we can guess the DET column from the width of header text.
-                                // See https://github.com/fujidana/vscode-spec-data/issues/48 for details.
-
-                                // The column width of motors preceding DET is 9, excluding the trailing space.
-                                let yIndex = tmpHeaders.slice(1).findIndex(header => header.length !== 9) + 1;
-                                if (yIndex > 0 && yIndex === tmpHeaders.slice(1).findIndex(header => header.length === 10) + 1) {
-                                    // In the case the column width of counters is 9 (i.e., the same as motors),
-                                    // findIndex returns the index for the time column, whose width is always 10.
-                                    // The previous to that is column for MON (if MON exists) or DET.
-                                    yIndex -= 1;
-                                }
-                                defaultAxes = { line: [2, yIndex + 1, tmpHeaders.length] };
-                            }
-
-                            headers = tmpHeaders.map(header => header.trimStart());
-                        }
-                    }
-
-                    // Read the rest of lines and append numeric cells to `data`.
-                    const lineStart = lineNumber;
-                    for (lineNumber = lineStart + 1; lineNumber < lineCount; lineNumber++) {
-                        const lineI = lines[lineNumber];
-
-                        // Stop reading more lines if an empty line or a comment line is found.
-                        // Exit with an error if the line length is different from the first line of the block.
-                        if (lineI.length === 0 || lineI.startsWith('#')) {
-                            lineNumber--;
-                            break;
-                        } else if (lineI.length !== line.length) {
-                            diagnostics.push(new vscode.Diagnostic(
-                                new vscode.Range(lineNumber, 0, lineNumber, lineI.length),
-                                vscode.l10n.t('Mismatched line length.'),
-                                vscode.DiagnosticSeverity.Warning,
-                            ));
-                            lineNumber--;
-                            break;
-                        }
-
-                        // Append numeric cells in the line to `data`.
-                        // Exit with an error if the delimiter positions are different from the first line of the block.
-                        const dataInRowI: number[] = [];
-                        const misaligned = indexesInRow.find(([start, end0, end1]) => {
-                            dataInRowI.push(parseFloat(lineI.substring(start, end0)));
-                            return end0 !== end1 && lineI.substring(end0, end1) !== ' ';
-                        });
-                        if (misaligned) {
-                            diagnostics.push(new vscode.Diagnostic(
-                                new vscode.Range(lineNumber, misaligned[0], lineNumber, misaligned[2]),
-                                vscode.l10n.t('Expected a whitespace as a delimiter.'),
-                            ));
-                            return { nodes: undefined, diagnostics };
-                        }
-                        data.push(dataInRowI);
-                    }
-                    nodes.push(makeScanDataNode(language !== 'csv-row', headers, data, lineStart, lineNumber, defaultAxes));
-                    continue;
-                }
-            }
-
-            // Second, try to detect a character-separated format whose delimiter is
-            // a horizontal tab, a whitespace, or a comma.
-            const csvMatchAll = [...line.matchAll(/([+\-]?(?:\d+(?:\.\d+)?(?:e[+\-]?\d+)?)|inf(?:inity)?|nan)( |,|\t|$)/igy)];
-            if (
-                csvMatchAll.length !== 0 &&
-                csvMatchAll.every((match, i, arr) => i === arr.length - 1 ? match[2].length === 0 : match[2] === arr[0][2])
-            ) {
-                const delimiter = csvMatchAll[0][2];
-                const dataInRow0 = csvMatchAll.map(match => parseFloat(match[1]));
-                const data: number[][] = [dataInRow0];
-                let headers: string[] | undefined = undefined;
-
-                // If the previous line has the same number of cells, treat 
-                // them as column header items.
-                if (lineNumber > 0) {
-                    let prevLine = lines[lineNumber - 1];
-                    if (prevLine.startsWith('#')) {
-                        prevLine = prevLine.substring(1).trimStart();
-                    }
-                    const delimiter2 = delimiter === '\t' ? '\\t' : delimiter === '' ? '$' : delimiter;
-                    const csvHeaderRegExp = new RegExp(`(?:("(?:""|[^"])*")|([^${delimiter2}]+))(${delimiter2}|$)`, 'gy');
-                    const csvHeaderMatchAll = [...prevLine.matchAll(csvHeaderRegExp)];
-                    if (
-                        csvHeaderMatchAll.length === dataInRow0.length &&
-                        csvHeaderMatchAll.every((match, i, arr) => i === arr.length - 1 ? match[3].length === 0 : match[3] === delimiter)
-                    ) {
-                        headers = csvHeaderMatchAll.map(match => {
-                            if (match[1]) {
-                                return match[1].slice(1, -1).replace(/""/g, '"');
-                            } else if (match[2]) {
-                                return match[2];
-                            } else {
-                                return '';
-                            }
-                        });
-                        const prevNode = nodes[nodes.length - 1];
-                        if (prevNode && (prevNode.type === 'comment' || prevNode.type === 'unknown') && prevNode.lineStart === lineNumber - 1) {
-                            nodes.pop();
-                        }
-                    }
-                }
-
-                // Read the rest of lines and append numeric cells to `data`.
-                const lineStart = lineNumber;
-                for (lineNumber = lineStart + 1; lineNumber < lineCount; lineNumber++) {
-                    const lineI = lines[lineNumber];
-
-                    // Stop reading more lines if an empty line or a comment line is found.
-                    // Exit with an error if the line length is different from the first line of the block.
-                    if (lineI.length === 0 || lineI.startsWith('#')) {
-                        lineNumber--;
-                        break;
-                    } else {
-                        const dataInRowI = delimiter.length > 0 ?
-                            lineI.split(delimiter) :
-                            [lineI];
-                        if (dataInRowI.length !== dataInRow0.length) {
-                            diagnostics.push(new vscode.Diagnostic(
-                                new vscode.Range(lineNumber, 0, lineNumber, lineI.length),
-                                vscode.l10n.t('Mismatched column count.'),
-                            ));
-                            return { nodes: undefined, diagnostics };
-                        }
-                        data.push(dataInRowI.map(cell => parseFloat(cell)));
-                    }
-                }
-                nodes.push(makeScanDataNode(language !== 'csv-row', headers, data, lineStart, lineNumber));
-                continue;
-            }
-            nodes.push({ type: 'unknown', kind: '', lineStart: lineNumber, lineEnd: lineNumber, value: line });
+            nodes.push(makeScanDataNode(columnWise, undefined, data, lineStart, lineNumber));
+            continue;
         }
+
+        let fwfLineResult: FwfLineParseResult | undefined;
+        // Try to parse fixed-width format if the line contains multiple whitespaces
+        // or starts with a whitespace, and the next line has the same length.
+        if ((line.startsWith(' ') || line.includes('  ')) && (fwfLineResult = parseFwfLine(line)) !== undefined) {
+            let lineStart = lineNumber;
+            const blockResult = parseFwfBlock(lines, lineNumber, fwfLineResult, isSpecOutput);
+
+            // If the previous line is a header line, remove it from the nodes and treat it as headers for the data block.
+            if (
+                blockResult.headers &&
+                nodes.length > 0 &&
+                nodes[nodes.length - 1].lineStart === lineNumber - 1 &&
+                (nodes[nodes.length - 1].type === 'comment' || nodes[nodes.length - 1].type === 'unknown')
+            ) {
+                lineStart--;
+                nodes.pop();
+            }
+            diagnostics.push(...blockResult.diagnostics);
+            nodes.push(makeScanDataNode(columnWise, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd, blockResult.defaultAxes));
+            lineNumber = blockResult.lineEnd;
+            continue;
+        }
+
+        let csvMatch: RegExpMatchArray | null;
+        if ((csvMatch = line.match(CSV_LINE_DETECT_REGEXP)) !== null) {
+            let lineStart = lineNumber;
+            const blockResult = parseCsvBlock(lines, lineNumber, csvMatch.groups!.delimiter, columnWise);
+
+            // If the previous line is a header line, remove it from the nodes and treat it as headers for the data block.
+            if (
+                blockResult.headers &&
+                columnWise &&
+                nodes.length > 0 &&
+                nodes[nodes.length - 1].lineStart === lineNumber - 1 &&
+                (nodes[nodes.length - 1].type === 'comment' || nodes[nodes.length - 1].type === 'unknown')
+            ) {
+                lineStart--;
+                nodes.pop();
+            }
+            diagnostics.push(...blockResult.diagnostics);
+            nodes.push(makeScanDataNode(columnWise, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd));
+            lineNumber = blockResult.lineEnd;
+            continue;
+        }
+        nodes.push({ type: 'unknown', kind: '', lineStart: lineNumber, lineEnd: lineNumber, value: line });
     }
 
     if (nodes.some(node => node.type === 'scanData')) {
@@ -276,4 +163,291 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
         }
         return { type: 'scanData', subtype, lineStart, lineEnd, headers, data, defaultAxes };
     }
+}
+
+/**
+ * Parse a line of fixed-width format text.
+ * It expects that the line contains one or more numeric cells separated by one or more whitespaces.
+ * It allows additional whitespaces at the end of the line.
+ * The alignment over multiple lines is not checked in this function.
+ * @param line The line of the text content.
+ * @returns An object containing the numeric values and the indices of the delimiters, or undefined if the line does not match the pattern.
+ */
+function parseFwfLine(line: string): FwfLineParseResult | undefined {
+    const matches = line.matchAll(FWF_LINE_REGEXP);
+    const rawValues: string[] = [];
+    const indices: number[] = [];
+
+    for (const match of matches) {
+        indices.push(match.index + match.groups!.cell.length);
+        rawValues.push(match.groups!.value);
+    }
+    if (indices.length === 0 || line.substring(indices[indices.length - 1]).trim() !== '') {
+        return undefined;
+    } else {
+        return { values: rawValues.map(raw => parseFloat(raw)), indices };
+    }
+}
+
+/** Parse fixed-width format text content.
+ * Consume lines until an empty line is found, the parser reaches the end of the text,
+ * or the parser fails to parse the line.
+ * In the last case, warning diagnostics are added to the result.
+ * @param lines The lines of the text content.
+ * @param lineStart The starting line number.
+ * @param firstLineParseResult The result of parsing the first line, if already parsed.
+ * @returns The result of parsing.
+ */
+function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult: FwfLineParseResult | undefined, isSpecOutput: boolean): BlockParseResult {
+    const lineCount = lines.length;
+    let lineNumber: number;
+    const diagnostics: vscode.Diagnostic[] = [];
+    const values: number[][] = [];
+    let headers: string[] | undefined = undefined;
+    let defaultAxes: AxisIndexes | undefined = undefined;
+
+    let firstLineIndices!: number[];
+
+    for (lineNumber = lineStart; lineNumber < lineCount; lineNumber++) {
+        const line = lines[lineNumber];
+
+        // Stop reading more lines if an empty line is found.
+        if (line.trim().length === 0) {
+            break;
+        }
+
+        // Parse the line. Reuse it if it is already parsed.
+        const lineParseResult = lineNumber === lineStart && firstLineParseResult ?
+            firstLineParseResult :
+            parseFwfLine(line);
+
+        // Stop reading lines if the line does not match the pattern.
+        if (lineParseResult === undefined) {
+            diagnostics.push(new vscode.Diagnostic(
+                new vscode.Range(lineNumber, 0, lineNumber, line.length),
+                vscode.l10n.t('The line does not match the fixed-width format.'),
+                vscode.DiagnosticSeverity.Warning,
+            ));
+            lineNumber--;
+            break;
+        }
+
+        if (lineNumber === lineStart) {
+            // In case of the first line of the block,
+            // 1. memorize the delimiter positions for the next lines.
+            firstLineIndices = lineParseResult.indices;
+
+            // 2. Parse the previous line as a header line if it can be split into the
+            // same number of cells as the first line of the block.
+            const lastIndex = firstLineIndices[firstLineIndices.length - 1];
+            if (
+                lineNumber > 0 &&
+                lines[lineNumber - 1].length > lastIndex &&
+                lines[lineNumber - 1].substring(lastIndex).trim() === ''
+            ) {
+                const prevLine = lines[lineNumber - 1];
+                const tmpHeaders: string[] = [];
+                let prevIndex = 0;
+                let isSeparated = true;
+                for (const index of firstLineIndices) {
+                    if (prevLine.substring(index, index + 1).trim() !== '') {
+                        isSeparated = false;
+                        break;
+                    }
+                    tmpHeaders.push(prevLine.substring(prevIndex, index));
+                    prevIndex = index + 1;
+                }
+                if (isSeparated && tmpHeaders.every(header => header.trimEnd() === header)) {
+                    headers = tmpHeaders.map(header => header.trimStart());
+
+                    // In the case of spec screen output, set the default axes for plotting.
+                    if (
+                        isSpecOutput &&
+                        tmpHeaders.length > 2 &&
+                        tmpHeaders[0].trimStart() === '#' && tmpHeaders[0].length >= 3
+                    ) {
+                        // Guess the main counter (DET) from the column width.
+                        // The widths of columns in spec output are not equal to each other,
+                        // so we can guess the DET column from the width of header text.
+                        // See https://github.com/fujidana/vscode-spec-data/issues/48 for details.
+
+                        // The column width of motors preceding DET is 9, excluding the trailing space.
+                        let yIndex = tmpHeaders.slice(1).findIndex(header => header.length !== 9) + 1;
+                        if (yIndex > 0 && yIndex === tmpHeaders.slice(1).findIndex(header => header.length === 10) + 1) {
+                            // In the case the column width of counters is 9 (i.e., the same as motors),
+                            // findIndex returns the index for the time column, whose width is always 10.
+                            // The previous to that is column for MON (if MON exists) or DET.
+                            yIndex -= 1;
+                        }
+                        defaultAxes = { line: [2, yIndex + 1, tmpHeaders.length] };
+                    }
+                }
+            }
+        } else {
+            // In case of the second or later line of the block,
+            // 1. Check if the number of cells is the same as the first line of the block.
+            if (firstLineIndices.length !== lineParseResult.indices.length) {
+                diagnostics.push(new vscode.Diagnostic(
+                    new vscode.Range(lineNumber, 0, lineNumber, line.length),
+                    vscode.l10n.t('Mismatched column count.'),
+                    vscode.DiagnosticSeverity.Warning,
+                ));
+                lineNumber--;
+                break;
+            }
+
+            // 2. Check if the delimiter positions are the same as the first line of the block.
+            // This check does not stop reading more lines, but adds a warning diagnostic to the result.
+            const misalignedIndex = firstLineIndices.findIndex(
+                (prevIndex, i) => prevIndex !== lineParseResult.indices[i]
+            );
+            if (misalignedIndex !== -1) {
+                const range = new vscode.Range(
+                    lineNumber,
+                    misalignedIndex >= 0 ? lineParseResult.indices[misalignedIndex - 1] + 1 : 0,
+                    lineNumber,
+                    lineParseResult.indices[misalignedIndex]);
+                diagnostics.push(new vscode.Diagnostic(
+                    range,
+                    vscode.l10n.t('Found a misaligned column.'),
+                    vscode.DiagnosticSeverity.Information,
+                ));
+            }
+            // prevIndices = fwfMatches.indices;
+        }
+
+        values.push(lineParseResult.values);
+    }
+
+    const lineEnd = lineNumber === lineCount ? lineCount - 1 : lineNumber;
+    return { lineEnd, headers, values, diagnostics, defaultAxes };
+}
+
+/**
+ * Parse a line of CSV (character-separated values) text.
+ * @param line The line of the text content.
+ * @param regexp The regular expression to match the line.
+ * @returns An object containing the numeric values and the indices of the delimiters, or undefined if the line does not match the pattern.
+ */
+function parseCsvLine(line: string, regexp: RegExp, isHeader: true): string[] | undefined
+function parseCsvLine(line: string, regexp: RegExp, isHeader: false): number[] | undefined;
+function parseCsvLine(line: string, regexp: RegExp, isHeader: boolean): number[] | string[] | undefined {
+    const matches: RegExpExecArray[] = [];
+    const rawValues: string[] = [];
+    const indices: number[] = [];
+
+    for (const match of line.matchAll(regexp)) {
+        matches.push(match);
+        rawValues.push(match.groups?.value ?? '');
+        indices.push(match.index + match[0].length);
+    }
+
+    if (indices.length === 0) {
+        return undefined;
+    }
+
+    if (matches[0].groups?.delimiter !== '') {
+        indices.unshift(0);
+        rawValues.unshift('');
+    }
+
+    if (indices.length === 0 || line.substring(indices[indices.length - 1]) !== '') {
+        return undefined;
+    } else if (isHeader) {
+        return rawValues.map(raw => raw.startsWith('"') && raw.endsWith('"') ?
+            raw.slice(1, -1).replace(/""/g, '"') :
+            raw);
+    } else {
+        return rawValues.map(raw => parseFloat(raw));
+    }
+}
+
+function parseCsvBlock(lines: string[], lineStart: number, delimiter: string, columnWise: boolean): BlockParseResult {
+    // Create a regular expression depending on `delimiter`.
+    // If the delimiter is a whitespace or an empty string (the latter is the case of a
+    // single-column CSV), an empty cell is not allowed.
+    let headRegexp: RegExp;
+    let bodyRegexp: RegExp;
+    if (delimiter === ',') {
+        headRegexp = new RegExp(String.raw`(?<delimiter>,|^)(?<value>${QUOTED_STRING_REGEX.source}|[^,]+)`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter>,|^)(?<value>${NUMBER_REGEX.source}?)`, 'gy');
+    } else if (delimiter === '\t') {
+        headRegexp = new RegExp(String.raw`(?<delimiter>\t|^)(?<value>${QUOTED_STRING_REGEX.source}|[^\t]+)`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter>\t|^)(?<value>${NUMBER_REGEX.source}?)`, 'gy');
+    } else if (delimiter === ' ') {
+        headRegexp = new RegExp(String.raw`(?<delimiter> |^)(?<value>${QUOTED_STRING_REGEX.source}|[^ ]+)`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter> |^)(?<value>${NUMBER_REGEX.source})`, 'gy');
+    } else {
+        headRegexp = new RegExp(String.raw`(?<delimiter>^)(?<value>${QUOTED_STRING_REGEX.source})`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter>^)(?<value>${NUMBER_REGEX.source})`, 'gy');
+    }
+
+    const lineCount = lines.length;
+    let lineNumber: number;
+    const diagnostics: vscode.Diagnostic[] = [];
+    const values: number[][] = [];
+    let headers: string[] | undefined = undefined;
+
+    let columnCount = 0;
+
+    for (lineNumber = lineStart; lineNumber < lineCount; lineNumber++) {
+        const line = lines[lineNumber];
+
+        // Stop reading more lines if an empty line is found.
+        if (line.trim().length === 0) {
+            break;
+        }
+
+        // Parse the line.
+        const lineParseResult = parseCsvLine(line, bodyRegexp, false);
+
+        // Stop reading lines if the line does not match the pattern.
+        if (lineParseResult === undefined) {
+            diagnostics.push(new vscode.Diagnostic(
+                new vscode.Range(lineNumber, 0, lineNumber, line.length),
+                vscode.l10n.t('The line does not match the character-separated values format.'),
+                vscode.DiagnosticSeverity.Warning,
+            ));
+
+            if (lineNumber !== lineStart) {
+                lineNumber--;
+            }
+
+            break;
+        }
+
+        if (lineNumber === lineStart) {
+            // In case of the first line of the block,
+            // 1. memorize the column count for the next lines.
+            columnCount = lineParseResult.length;
+
+            // 2. Parse the previous line as a header line if it can be split into the
+            // same number of cells as the first line of the block.
+            if (columnWise && lineNumber > 0) {
+                let prevLine = lines[lineNumber - 1];
+                if (prevLine.startsWith('#')) {
+                    prevLine = prevLine.substring(1).trimStart();
+                }
+                const tempHeaders = parseCsvLine(prevLine, headRegexp, true);
+                if (tempHeaders && tempHeaders.length === columnCount) {
+                    headers = tempHeaders;
+                }
+            }
+        } else {
+            // In case of the second or later line of the block,
+            // 1. Check if the number of cells is the same as the first line of the block.
+            if (columnCount !== lineParseResult.length) {
+                diagnostics.push(new vscode.Diagnostic(
+                    new vscode.Range(lineNumber, 0, lineNumber, line.length),
+                    vscode.l10n.t('Mismatched column count.'),
+                    vscode.DiagnosticSeverity.Warning,
+                ));
+                lineNumber--;
+                break;
+            }
+        }
+        values.push(lineParseResult);
+    }
+    const lineEnd = lineNumber === lineCount ? lineCount - 1 : lineNumber;
+    return { lineEnd, headers, values, diagnostics };
 }
