@@ -137,7 +137,7 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
                 }
             });
         }
-    } else if (graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-grid' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-grid' || graphState.mode === 'contour-xyz') {
+    } else if (graphState.mode === 'heatmap-grid' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-grid' || graphState.mode === 'contour-xyz') {
         [...dataSelects].forEach((select, j) => {
             // Multiple selection is not allowed for heatmap and contour plots.
             select.size = 0;
@@ -211,8 +211,8 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
                 graphState.selections[j] = dataSelects[j].selectedIndex;
             }
         }
-    } else if (graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-xyz' || graphState.mode === 'contour-grid') {
-        const hideXYAxes = graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
+    } else if (graphState.mode === 'heatmap-xyz' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-xyz' || graphState.mode === 'contour-grid') {
+        const hideXYAxes = graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
         const hideZAxis = graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
 
         const hideAxes = [hideXYAxes, hideXYAxes, hideZAxis];
@@ -229,8 +229,13 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
             options[0].hidden = true;
             logSpans[j].hidden = true;
             if (updateSelection) {
-                dataSelects[j].selectedIndex = selections[j];
-                graphState.selections[j] = selections[j];
+                const defaultSelectionStr = graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-xyz' ?
+                    dataSelects[j].dataset.xyzSelection :
+                    dataSelects[j].dataset.gridSelection;
+                dataSelects[j].selectedIndex = defaultSelectionStr !== undefined ?
+                    parseInt(defaultSelectionStr) :
+                    selections[j];
+                graphState.selections[j] = dataSelects[j].selectedIndex;
             }
         }
     }
@@ -261,15 +266,6 @@ const updatePlotContent = function (index: number, scanDataDiv: HTMLDivElement, 
                     y1: convertToArrayIfNeeded(graphState.selections[1]),
                     y2: state.enableRightAxis ? convertToArrayIfNeeded(graphState.selections[2]) : [],
                 },
-                callback,
-            } satisfies MessageFromWebview);
-        } else if (graphState.mode === 'heatmap-mesh-scan') {
-            vscode.postMessage({
-                type: 'requestData',
-                plotType: 'heatmap',
-                dataType: 'mesh-scan',
-                graphNumber: index,
-                selection: convertToNumberIfNeeded(graphState.selections[2]), // z-axis selection
                 callback,
             } satisfies MessageFromWebview);
         } else if (graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid') {

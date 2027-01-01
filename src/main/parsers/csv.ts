@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 
 import { transposeMatrix } from './util';
-import type { CsvLanguage, RawParseResult, Node, AxisIndexes } from '../parser';
+import { parseSpecScanCommand } from './spec-data';
+import type { CsvLanguage, RawParseResult, Node, DefaultAxes, SpecScanCommand } from '../parser';
 
 const QUOTED_STRING_REGEX = /(?:"(?:[^"]|"")*")/;
 const NUMBER_REGEX = /(?:[-+]?(?:(?:\d+(?:\.\d+)?(?:[Ee][-+]?\d+)?)|[Ii]nf(?:inity)?|nan|NAN|NaN))/;
@@ -20,7 +21,6 @@ type BlockParseResult = {
     headers: string[] | undefined,
     values: number[][],
     diagnostics: vscode.Diagnostic[],
-    defaultAxes?: AxisIndexes,
 };
 
 /**
@@ -63,15 +63,16 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
         const scanHeadMatch = line.match(SCAN_LINE_REGEXP);
         if (lineNumber + 2 < lineCount && lines[lineNumber + 2].trim().length === 0 && scanHeadMatch !== null) {
             // Treat specially for the case of spec screen output.
+            const command = parseSpecScanCommand(lines[lineNumber + 1]);
             nodes.push({ type: 'file', lineStart: lineNumber, lineEnd: lineNumber, value: scanHeadMatch[5] ?? '**NO DATA FILE**' });
-            nodes.push({ type: 'scanHead', lineStart: lineNumber, lineEnd: lineNumber, index: parseInt(scanHeadMatch[2]), code: lines[lineNumber + 1] });
             nodes.push({ type: 'date', lineStart: lineNumber, lineEnd: lineNumber, value: scanHeadMatch[3] });
+            nodes.push({ type: 'scanHead', lineStart: lineNumber, lineEnd: lineNumber + 1, index: parseInt(scanHeadMatch[2]), command });
             lineNumber += 2;
             isSpecOutput = true;
             continue;
         }
 
-        if (language === 'csv-row' && line.startsWith('@A ')) {
+        if (!columnWise && line.startsWith('@A ')) {
             // If the line starts with "@A", it is data in ESRF's MCA format.
             // Trim the prefix ("@A") and concatenate lines that end with a backslash.
             const lineStart = lineNumber;
@@ -84,16 +85,33 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
 
             if (cells.length === 0) { continue; }
             const data: number[][] = [cells.map(cell => parseFloat(cell))];
-            nodes.push(makeScanDataNode(columnWise, undefined, data, lineStart, lineNumber));
+            nodes.push(makeScanDataNode(false, false, undefined, data, lineStart, lineNumber));
             continue;
         }
 
         let fwfLineResult: FwfLineParseResult | undefined;
         // Try to parse fixed-width format if the line contains multiple whitespaces
         // or starts with a whitespace, and the next line has the same length.
-        if ((line.startsWith(' ') || line.includes('  ')) && (fwfLineResult = parseFwfLine(line)) !== undefined) {
+        if (
+            columnWise &&
+            (line.startsWith(' ') || line.includes('  ')) &&
+            (fwfLineResult = parseFwfLine(line)) !== undefined
+        ) {
             let lineStart = lineNumber;
-            const blockResult = parseFwfBlock(lines, lineNumber, fwfLineResult, isSpecOutput);
+            const blockResult = parseFwfBlock(lines, lineNumber, fwfLineResult);
+
+            let defaultAxes: DefaultAxes | undefined;
+            let scanHeadNode: Extract<Node, { type: 'scanHead' }> | undefined;
+            if (isSpecOutput && (scanHeadNode = nodes.find(node => node.type === 'scanHead')) !== undefined) {
+                if (scanHeadNode.command.macro === 'mesh') {
+                    defaultAxes = { mode: 'heatmap-xyz', line: [2, 4, 0], xyz: [2, 3, 4] };
+                } else if (scanHeadNode.command.macro === 'ascan') {
+                    const n = scanHeadNode.command.axes.length;
+                    defaultAxes = { mode: 'line-xy', line: [2, 2 + n, 0], xyz: [2, 3, 2 + n] };
+                } else {
+                    defaultAxes = { mode: 'line-xy', line: [2, 3, 0], xyz: [2, 3, 4] };
+                }
+            }
 
             // If the previous line is a header line, remove it from the nodes and treat it as headers for the data block.
             if (
@@ -106,7 +124,7 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
                 nodes.pop();
             }
             diagnostics.push(...blockResult.diagnostics);
-            nodes.push(makeScanDataNode(columnWise, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd, blockResult.defaultAxes));
+            nodes.push(makeScanDataNode(true, false, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd, defaultAxes));
             lineNumber = blockResult.lineEnd;
             continue;
         }
@@ -128,7 +146,7 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
                 nodes.pop();
             }
             diagnostics.push(...blockResult.diagnostics);
-            nodes.push(makeScanDataNode(columnWise, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd));
+            nodes.push(makeScanDataNode(columnWise, true, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd));
             lineNumber = blockResult.lineEnd;
             continue;
         }
@@ -145,11 +163,11 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
         return { nodes: undefined, diagnostics };
     }
 
-    function makeScanDataNode(columnWise: boolean, headers: string[] | undefined, data: number[][], lineStart: number, lineEnd: number, defaultAxes?: AxisIndexes): Node {
+    function makeScanDataNode(columnWise: boolean, isMatrix: boolean, headers: string[] | undefined, data: number[][], lineStart: number, lineEnd: number, defaultAxes?: DefaultAxes): Node {
         // Add the read data to the nodes.
-        let subtype: 'matrix-xy' | 'matrix-yx';
+        let subtype: 'matrix-xy' | 'matrix-yx' | 'serial-2d';
         if (columnWise) { // language !== 'csv-row'
-            subtype = 'matrix-yx';
+            subtype = isMatrix ? 'matrix-yx' : 'serial-2d';
             // Transpose the two-dimensional data array.
             data = transposeMatrix(data);
             // Create a header if not exists.
@@ -157,7 +175,7 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
                 headers = Array(data.length).fill(0).map((_x, i) => `column ${i}`);
             }
         } else { // language === 'csv-row'
-            subtype = 'matrix-xy';
+            subtype = isMatrix ? 'matrix-xy' : 'serial-2d';
             // Create a header.
             headers = Array(data.length).fill(0).map((_x, i) => `row ${i}`);
         }
@@ -198,13 +216,12 @@ function parseFwfLine(line: string): FwfLineParseResult | undefined {
  * @param firstLineParseResult The result of parsing the first line, if already parsed.
  * @returns The result of parsing.
  */
-function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult: FwfLineParseResult | undefined, isSpecOutput: boolean): BlockParseResult {
+function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult: FwfLineParseResult | undefined): BlockParseResult {
     const lineCount = lines.length;
     let lineNumber: number;
     const diagnostics: vscode.Diagnostic[] = [];
     const values: number[][] = [];
     let headers: string[] | undefined = undefined;
-    let defaultAxes: AxisIndexes | undefined = undefined;
 
     let firstLineIndices!: number[];
 
@@ -260,27 +277,27 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
                 if (isSeparated && tmpHeaders.every(header => header.trimEnd() === header)) {
                     headers = tmpHeaders.map(header => header.trimStart());
 
-                    // In the case of spec screen output, set the default axes for plotting.
-                    if (
-                        isSpecOutput &&
-                        tmpHeaders.length > 2 &&
-                        tmpHeaders[0].trimStart() === '#' && tmpHeaders[0].length >= 3
-                    ) {
-                        // Guess the main counter (DET) from the column width.
-                        // The widths of columns in spec output are not equal to each other,
-                        // so we can guess the DET column from the width of header text.
-                        // See https://github.com/fujidana/vscode-spec-data/issues/48 for details.
+                    // // In the case of spec screen output, set the default axes for plotting.
+                    // if (
+                    //     isSpecOutput &&
+                    //     tmpHeaders.length > 2 &&
+                    //     tmpHeaders[0].trimStart() === '#' && tmpHeaders[0].length >= 3
+                    // ) {
+                    //     // Guess the main counter (DET) from the column width.
+                    //     // The widths of columns in spec output are not equal to each other,
+                    //     // so we can guess the DET column from the width of header text.
+                    //     // See https://github.com/fujidana/vscode-spec-data/issues/48 for details.
 
-                        // The column width of motors preceding DET is 9, excluding the trailing space.
-                        let yIndex = tmpHeaders.slice(1).findIndex(header => header.length !== 9) + 1;
-                        if (yIndex > 0 && yIndex === tmpHeaders.slice(1).findIndex(header => header.length === 10) + 1) {
-                            // In the case the column width of counters is 9 (i.e., the same as motors),
-                            // findIndex returns the index for the time column, whose width is always 10.
-                            // The previous to that is column for MON (if MON exists) or DET.
-                            yIndex -= 1;
-                        }
-                        defaultAxes = { line: [2, yIndex + 1, tmpHeaders.length] };
-                    }
+                    //     // The column width of motors preceding DET is 9, excluding the trailing space.
+                    //     let yIndex = tmpHeaders.slice(1).findIndex(header => header.length !== 9) + 1;
+                    //     if (yIndex > 0 && yIndex === tmpHeaders.slice(1).findIndex(header => header.length === 10) + 1) {
+                    //         // In the case the column width of counters is 9 (i.e., the same as motors),
+                    //         // findIndex returns the index for the time column, whose width is always 10.
+                    //         // The previous to that is column for MON (if MON exists) or DET.
+                    //         yIndex -= 1;
+                    //     }
+                    //     defaultAxes = { mode: 'line-xy', line: [2, yIndex + 1, tmpHeaders.length] };
+                    // }
                 }
             }
         } else {
@@ -320,7 +337,7 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
     }
 
     const lineEnd = lineNumber === lineCount ? lineCount - 1 : lineNumber;
-    return { lineEnd, headers, values, diagnostics, defaultAxes };
+    return { lineEnd, headers, values, diagnostics };
 }
 
 /**

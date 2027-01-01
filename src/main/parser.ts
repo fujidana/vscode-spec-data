@@ -4,6 +4,7 @@ import { parseSpecDataContent } from './parsers/spec-data';
 import { parseCsvContent } from './parsers/csv';
 import { parseDppmcaContent } from './parsers/dppmca';
 import { parseChiplotContent } from './parsers/chiplot';
+import { GraphMode } from '../types';
 
 // Internal language IDs defined by this extension.
 export const SPEC_DATA_FILTER = { language: 'spec-data' } as const;
@@ -38,34 +39,51 @@ export interface NameListNode extends BaseListNode { type: 'nameList', kind: 'mo
 export interface MnemonicListNode extends BaseListNode { type: 'mnemonicList', kind: 'motor' | 'counter', values: string[] }
 export interface ValueListNode extends BaseListNode { type: 'valueList', kind: 'motor', values: number[] }
 export interface TableDataNode extends BaseNode { type: 'tableData', kind: string, values: ((string | null)[] | (number | null)[])[], keyIndex?: number, headers?: string[] }
-export interface ScanHeadNode extends BaseNode { type: 'scanHead', index: number, code: string }
-export interface ScanDataNode extends BaseNode { type: 'scanData', subtype: ScanDataSubtype, headers: string[], data: number[][], parameter?: ScanParameter, defaultAxes?: AxisIndexes }
+export interface ScanHeadNode extends BaseNode { type: 'scanHead', index: number, command: SpecScanCommand };
+export interface ScanDataNode extends BaseNode { type: 'scanData', subtype: ScanDataSubtype, headers: string[], data: number[][], defaultAxes?: DefaultAxes }
 export interface UnknownNode extends BaseNode { type: 'unknown', kind: string, value: string }
 
-type ScanDataSubtype = 'serial' | 'matrix-xy' | 'matrix-yx';
+type ScanDataSubtype = 'serial' | 'serial-2d' | 'matrix-xy' | 'matrix-yx';
 
-export type ScanParameter = MeshScanParameter | FScanParameter;
+export type SpecScanCommand = AscanCommand | MeshScanCommand | FScanCommand | UnknownScanCommand;
 
-interface MeshScanParameter {
-    macro: 'mesh';
-    motor0: string;
-    start0: number;
-    finish0: number;
-    interval0: number;
-    motor1: string;
-    start1: number;
-    finish1: number;
-    interval1: number;
+interface BaseSpecScanCommand {
+    macro: string;
+    raw: string;
+}
+
+interface AscanCommand extends BaseSpecScanCommand {
+    macro: 'ascan';
+    axes: { motor: string, start: number, finish: number }[]
+    interval: number;
     time: number;
 }
 
-interface FScanParameter {
+interface MeshScanCommand extends BaseSpecScanCommand {
+    macro: 'mesh';
+    axes: [
+        { motor: string, start: number, finish: number, interval: number },
+        { motor: string, start: number, finish: number, interval: number },
+    ];
+    time: number;
+}
+
+interface FScanCommand extends BaseSpecScanCommand {
     macro: 'fscan';
     file: string;
     time: string | number;
 }
 
-export interface AxisIndexes { line?: [number, number, number] }
+interface UnknownScanCommand extends BaseSpecScanCommand {
+    macro: 'unknown'
+}
+
+export interface DefaultAxes {
+    mode: GraphMode;
+    line?: [number, number, number];
+    grid?: [number, number, number];
+    xyz?: [number, number, number];
+}
 
 export type ParseResult = ParseSuccess | ParseFailure;
 export type RawParseResult = Omit<ParseSuccess, 'language' | 'version'> | Omit<ParseFailure, 'language' | 'version'>;

@@ -7,7 +7,7 @@
 import type { Template } from 'plotly.js';
 // type Template = any;
 
-export type GraphMode = 'line-xy' | 'line-y' | 'heatmap-mesh-scan' | 'heatmap-grid' | 'heatmap-xyz' | 'contour-grid' | 'contour-xyz' ;
+export type GraphMode = 'line-xy' | 'line-y' | 'heatmap-grid' | 'heatmap-xyz' | 'contour-grid' | 'contour-xyz';
 
 interface TableState {
     hidden: boolean;
@@ -155,7 +155,6 @@ interface SetScrollBehaviorMessage extends BaseMessage {
 export type MessageFromWebview =
     | ScrollEditorMessage
     | RequestLineDataMessage
-    | RequestHeatmapMeshScanDataMessage
     | RequestHeatmapGridDataMessage
     | RequestHeatmapXyzDataMessage
     | RequestContourGridDataMessage
@@ -179,11 +178,6 @@ interface RequestLineDataMessage extends BaseRequestDataMessage {
         y1: number[];
         y2: number[];
     };
-}
-interface RequestHeatmapMeshScanDataMessage extends BaseRequestDataMessage {
-    plotType: 'heatmap';
-    dataType: 'mesh-scan';
-    selection: number;
 }
 interface RequestHeatmapGridDataMessage extends BaseRequestDataMessage {
     plotType: 'heatmap';

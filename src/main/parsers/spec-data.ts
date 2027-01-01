@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 
 import { transposeMatrix, validate2DArraySize } from './util';
-import type { RawParseResult, Node, ScanHeadNode, ScanParameter } from '../parser';
+import type { RawParseResult, Node, ScanHeadNode, SpecScanCommand, DefaultAxes } from '../parser';
 
 /**
  * Parses spec-data content.
@@ -112,7 +112,8 @@ export function parseSpecDataContent(text: string): RawParseResult {
                 prevNodeIndex = listIndex; // normally 0.
             }
         } else if ((matches = line.match(scanHeadRegex)) !== null) {
-            const node = { type: 'scanHead' as const, lineStart: lineNumber, lineEnd: lineNumber, index: parseInt(matches[2]), code: matches[3] };
+            const command = parseSpecScanCommand(matches[3]);
+            const node: ScanHeadNode = { type: 'scanHead', lineStart: lineNumber, lineEnd: lineNumber, index: parseInt(matches[2]), command };
             nodes.push(node);
             prevScanHeadNode = node;
         } else if ((matches = line.match(scanNumberRegex)) !== null) {
@@ -153,10 +154,18 @@ export function parseSpecDataContent(text: string): RawParseResult {
             // Transpose the two-dimensional data array.
             const data = transposeMatrix(data0);
 
-            const parameter = prevScanHeadNode ? _parseSpecScanParameter(prevScanHeadNode.code) : undefined;
+            let defaultAxes: DefaultAxes | undefined;
+            const command = prevScanHeadNode?.command;
+            if (command) {
+                if (command.macro === 'mesh') {
+                    defaultAxes = { mode: 'heatmap-xyz', xyz: [1, 2, data.length - 1] };
+                } else if (command.macro === 'fscan' && headers.findIndex(header => header === 'Epoch') > 1) {
+                    defaultAxes = { mode: 'heatmap-xyz', xyz: [1, 2, data.length - 1] };
+                }
+            }
 
             // Add the scan data to the nodes.
-            nodes.push({ type: 'scanData', subtype: 'serial', lineStart: lineStart, lineEnd: lineNumber, headers, data, parameter });
+            nodes.push({ type: 'scanData', subtype: 'serial-2d', lineStart: lineStart, lineEnd: lineNumber, headers, data, defaultAxes });
             columnCountInHeader = -1;
         } else if ((matches = line.match(unknownRegex)) !== null) {
             nodes.push({ type: 'unknown', lineStart: lineNumber, lineEnd: lineNumber, kind: matches[1], value: matches[2] });
@@ -164,28 +173,72 @@ export function parseSpecDataContent(text: string): RawParseResult {
     }
     // return nodes.length !== 0 ? nodes : undefined;
     return { nodes, diagnostics, foldingRanges, documentSymbols };
+}
 
-    function _parseSpecScanParameter(code: string): ScanParameter | undefined {
-        let matches: RegExpMatchArray | null;
-        if ((matches = code.match(/^\s*(mesh)\s+(\S+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+)\s+(\S+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+)\s+(\d+(?:\.\d+)?)(?=\s|$)/)) !== null) {
-            return {
-                macro: matches[1] as 'mesh',
-                motor0: matches[2],
-                start0: parseFloat(matches[3]),
-                finish0: parseFloat(matches[4]),
-                interval0: parseInt(matches[5]),
-                motor1: matches[6],
-                start1: parseFloat(matches[7]),
-                finish1: parseFloat(matches[8]),
-                interval1: parseInt(matches[9]),
-                time: parseFloat(matches[10]),
-            };
-        } else if ((matches = code.match(/\s*(fscan)\s+(.+)\s+(\d+(?:\.\d+)?|\S+)$/)) !== null) {
-            return {
-                macro: matches[1] as 'fscan',
-                file: matches[2],
-                time: matches[3],
-            };
+/**
+ * Parse a spec scan command string like the following examples:
+ * - `ascan  hbth 0.999999 -1  60 0.1`
+ * - `a2scan  mr1x 2.4765 -1.5235  mr2x 0.3045 4.3045  40 0.1`
+ * - `mesh nx 82.6 90.6 16 nz 123.62 131.62 16  0.2`
+ */
+export function parseSpecScanCommand(code: string): SpecScanCommand {
+    const items = code.trim().split(/\s+/);
+    if (items.length === 0) {
+        return { macro: 'unknown', raw: code };
+    } else if (/^[ad]\d?scan/.test(items[0])) {
+        if (items.length < 6) {
+            return { macro: 'unknown', raw: code };
         }
+        else if ((items.length - 3) % 3 !== 0) {
+            return { macro: 'unknown', raw: code };
+        }
+
+        const n = (items.length - 3) / 3;
+        const axes: { motor: string, start: number, finish: number }[] = [];
+        for (let i = 0; i < n; i++) {
+            const start = Number(items[i * 3 + 2]);
+            const finish = Number(items[i * 3 + 3]);
+            if (!Number.isFinite(start) || !Number.isFinite(finish)) {
+                return { macro: 'unknown', raw: code };
+            }
+            axes.push({ motor: items[i * 3 + 1], start, finish });
+        }
+        const interval = Number(items[items.length - 2]);
+        const time = Number(items[items.length - 1]);
+        if (!Number.isFinite(interval) || !Number.isFinite(time)) {
+            return { macro: 'unknown', raw: code };
+        }
+        return { macro: 'ascan', raw: code, axes, interval, time };
+    } else if (/^d?.?mesh/.test(items[0])) {
+        if (items.length !== 10) {
+            return { macro: 'unknown', raw: code };
+        }
+        const param: Extract<SpecScanCommand, { macro: 'mesh' }> = {
+            macro: 'mesh',
+            raw: code,
+            axes: [
+                { motor: items[1], start: Number(items[2]), finish: Number(items[3]), interval: Number(items[4]) },
+                { motor: items[5], start: Number(items[6]), finish: Number(items[7]), interval: Number(items[8]) },
+            ],
+            time: Number(items[9]),
+        };
+        if ([param.axes[0].start, param.axes[0].finish, param.axes[0].interval, param.axes[1].start, param.axes[1].finish, param.axes[1].interval, param.time].some(value => !Number.isFinite(value))) {
+            return { macro: 'unknown', raw: code };
+        }
+        return param;
+    } else if (/^fscan/.test(items[0])) {
+        if (items.length < 3) {
+            return { macro: 'unknown', raw: code };
+        }
+        const maybeTime = Number(items.slice(2).join(' '));
+        const numberOrMessage = Number.isFinite(maybeTime) ? maybeTime : items.slice(2).join(' ');
+        return {
+            macro: 'fscan',
+            raw: code,
+            file: items[1],
+            time: numberOrMessage,
+        };
+    } else {
+        return { macro: 'unknown', raw: code };
     }
 }
