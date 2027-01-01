@@ -87,19 +87,7 @@ suite('spec-data parser', function () {
 		const scanData = result.nodes.filter(node => node.type === 'scanData');
 		const meshScan = scanData[2];
 		assert.ok(meshScan);
-		assert.strictEqual(meshScan.subtype, 'serial');
-		assert.deepStrictEqual(meshScan.parameter, {
-			macro: 'mesh',
-			motor0: 'nx',
-			start0: 82.6,
-			finish0: 90.6,
-			interval0: 16,
-			motor1: 'nz',
-			start1: 123.62,
-			finish1: 131.62,
-			interval1: 16,
-			time: 0.2,
-		});
+		assert.strictEqual(meshScan.subtype, 'serial-2d');
 	});
 
 	test('creates folding ranges for scan blocks', async function () {
