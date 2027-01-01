@@ -30,7 +30,7 @@ export function parseSpecDataContent(text: string): RawParseResult {
     const scanHeadRegex = /^(#S) ([0-9]+) {1,2}(.*)$/;
     const scanNumberRegex = /^(#N) ([0-9]+)$/;
     const scanDataRegex = /^(#L) (.*)$/;
-    const unknownRegex = /^#(?:([a-zA-Z][0-9]*) (.*)|.*)$/;
+    const unclassifiedRegex = /^#(?:([a-zA-Z][0-9]*) (.*)|.*)$/;
     const emptyLineRegex = /^\s*$/;
 
     let prevNodeIndex = -1;
@@ -61,7 +61,7 @@ export function parseSpecDataContent(text: string): RawParseResult {
         } else if ((matches = line.match(dateRegex)) !== null) {
             nodes.push({ type: 'date', lineStart: lineNumber, lineEnd: lineNumber, value: matches[2] });
         } else if ((matches = line.match(commentRegex)) !== null) {
-            nodes.push({ type: 'comment', lineStart: lineNumber, lineEnd: lineNumber, value: matches[2] });
+            nodes.push({ type: 'comment', lineStart: lineNumber, lineEnd: lineNumber, value: matches[2], raw: line });
         } else if ((matches = line.match(listRegex)) !== null) {
             const typeHint = matches[1] === 'P' ? {
                 listType: 'valueList',
@@ -141,7 +141,7 @@ export function parseSpecDataContent(text: string): RawParseResult {
             const data0: number[][] = [];
             for (; lineNumber + 1 < lineCount; lineNumber++) {
                 const blockline = lines[lineNumber + 1];
-                if (blockline.match(unknownRegex) || blockline.match(emptyLineRegex)) {
+                if (blockline.match(unclassifiedRegex) || blockline.match(emptyLineRegex)) {
                     break;
                 }
                 // The separator between motors and counters are 2 whitespaces.
@@ -158,17 +158,17 @@ export function parseSpecDataContent(text: string): RawParseResult {
             const command = prevScanHeadNode?.command;
             if (command) {
                 if (command.macro === 'mesh') {
-                    defaultAxes = { mode: 'heatmap-xyz', xyz: [1, 2, data.length - 1] };
+                    defaultAxes = { mode: 'heatmap-xyz', xyz: [0, 1, data.length - 1] };
                 } else if (command.macro === 'fscan' && headers.findIndex(header => header === 'Epoch') > 1) {
-                    defaultAxes = { mode: 'heatmap-xyz', xyz: [1, 2, data.length - 1] };
+                    defaultAxes = { mode: 'heatmap-xyz', xyz: [0, 1, data.length - 1] };
                 }
             }
 
             // Add the scan data to the nodes.
             nodes.push({ type: 'scanData', subtype: 'serial-2d', lineStart: lineStart, lineEnd: lineNumber, headers, data, defaultAxes });
             columnCountInHeader = -1;
-        } else if ((matches = line.match(unknownRegex)) !== null) {
-            nodes.push({ type: 'unknown', lineStart: lineNumber, lineEnd: lineNumber, kind: matches[1], value: matches[2] });
+        } else if ((matches = line.match(unclassifiedRegex)) !== null) {
+            nodes.push({ type: 'unclassified', lineStart: lineNumber, lineEnd: lineNumber, kind: matches[1], value: matches[2] });
         }
     }
     // return nodes.length !== 0 ? nodes : undefined;

@@ -27,21 +27,33 @@ export const DOCUMENT_SELECTOR = [SPEC_DATA_FILTER, CSV_COLUMN_FILTER, CSV_ROW_F
 // export type SupportedLanguage = typeof LANGUAGE_IDS[number];
 export type SupportedLanguage = typeof DOCUMENT_SELECTOR[number]['language'];
 
-export type Node = FileNode | DateNode | CommentNode | NameListNode | MnemonicListNode | ValueListNode | TableDataNode | ScanHeadNode | ScanDataNode | UnknownNode;
+export type Node =
+    | FileNode
+    | DateNode
+    | CommentNode
+    | PlainTextNode
+    | NameListNode
+    | MnemonicListNode
+    | ValueListNode
+    | TableDataNode
+    | ScanHeadNode
+    | ScanDataNode
+    | UnclassifiedNode
 
 interface BaseNode { type: string, lineStart: number, lineEnd: number }
 interface BaseListNode extends BaseNode { kind: string, values: string[] | number[] }
 
 export interface FileNode extends BaseNode { type: 'file', value: string }
 export interface DateNode extends BaseNode { type: 'date', value: string }
-export interface CommentNode extends BaseNode { type: 'comment', value: string }
+export interface CommentNode extends BaseNode { type: 'comment', value: string, raw: string }
+export interface PlainTextNode extends BaseNode { type: 'plaintext', raw: string }
 export interface NameListNode extends BaseListNode { type: 'nameList', kind: 'motor' | 'counter', values: string[] }
 export interface MnemonicListNode extends BaseListNode { type: 'mnemonicList', kind: 'motor' | 'counter', values: string[] }
 export interface ValueListNode extends BaseListNode { type: 'valueList', kind: 'motor', values: number[] }
 export interface TableDataNode extends BaseNode { type: 'tableData', kind: string, values: ((string | null)[] | (number | null)[])[], keyIndex?: number, headers?: string[] }
 export interface ScanHeadNode extends BaseNode { type: 'scanHead', index: number, command: SpecScanCommand };
 export interface ScanDataNode extends BaseNode { type: 'scanData', subtype: ScanDataSubtype, headers: string[], data: number[][], defaultAxes?: DefaultAxes }
-export interface UnknownNode extends BaseNode { type: 'unknown', kind: string, value: string }
+export interface UnclassifiedNode extends BaseNode { type: 'unclassified', kind: string, value: string }
 
 type ScanDataSubtype = 'serial' | 'serial-2d' | 'matrix-xy' | 'matrix-yx';
 

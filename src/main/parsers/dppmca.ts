@@ -10,7 +10,7 @@ import type { RawParseResult, Node } from '../parser';
  */
 export function parseDppmcaContent(text: string): RawParseResult {
 
-    const lines = text.split(/\r\n|\n/);
+    const lines = text.split(/\r?\n/);
     const lineCount = lines.length;
 
     const foldingRanges: vscode.FoldingRange[] = [];
@@ -125,7 +125,7 @@ export function parseDppmcaContent(text: string): RawParseResult {
             const message = vscode.l10n.t('Unsupported block name: {0}.', header.name);
             diagnostics.push(new vscode.Diagnostic(header.range, message, vscode.DiagnosticSeverity.Warning));
             const node: Node = {
-                type: 'unknown',
+                type: 'unclassified',
                 lineStart: header.range.start.line,
                 lineEnd: lineNumber,
                 kind: header.name,

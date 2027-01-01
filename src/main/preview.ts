@@ -398,6 +398,8 @@ div.graphDiv {
                     lines.push(`<p ${attributesForNode(node)}><em>Date</em>: ${sanitizedString(node.value)}</p>`);
                 } else if (node.type === 'comment') {
                     lines.push(`<p ${attributesForNode(node)}><em>#</em> ${sanitizedString(node.value)}</p>`);
+                } else if (node.type === 'plaintext') {
+                    lines.push(`<p ${attributesForNode(node)}>${sanitizedString(node.raw)}</p>`);
                 } else if (node.type === 'mnemonicList') {
                     mnemonicLists[node.kind] = node.values.map(value => sanitizedString(value));
                 } else if (node.type === 'nameList') {
@@ -536,13 +538,13 @@ mode:
                             let datasetAttr = '';
                             if (node.defaultAxes) {
                                 if (node.defaultAxes?.line) {
-                                    datasetAttr += ` data-line-selection="${node.defaultAxes.line[i]}"`;
+                                    datasetAttr += ` data-line-selection="${node.defaultAxes.line[i] + 1}"`;
                                 }
                                 if (node.defaultAxes?.grid) {
-                                    datasetAttr += ` data-grid-selection="${node.defaultAxes.grid[i]}"`;
+                                    datasetAttr += ` data-grid-selection="${node.defaultAxes.grid[i] + 1}"`;
                                 }
                                 if (node.defaultAxes?.xyz) {
-                                    datasetAttr += ` data-xyz-selection="${node.defaultAxes.xyz[i]}"`;
+                                    datasetAttr += ` data-xyz-selection="${node.defaultAxes.xyz[i] + 1}"`;
                                 }
                             }
                             lines.push(`<span class="x${i} axisSpan">;
@@ -568,7 +570,7 @@ mode:
                         lines.push(`<div class="graphDiv"></div>`);
                     }
                     lines.push(`</div></div>`);
-                } else if (node.type === 'unknown') {
+                } else if (node.type === 'unclassified') {
                     if (this.parseResult.language !== SPEC_DATA_FILTER.language) {
                         lines.push(`<p ${attributesForNode(node)}><em>${sanitizedString(node.kind)}</em> ${sanitizedString(node.value)}</p>`);
                     }
@@ -647,7 +649,16 @@ mode:
         const node = this.parseResult?.nodes?.find(node => {
             return (
                 node.lineEnd >= line &&
-                (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'tableData' || node.type === 'scanData')
+                (
+                    node.type === 'file' ||
+                    node.type === 'date' ||
+                    node.type === 'comment' ||
+                    node.type === 'plaintext' ||
+                    node.type === 'scanHead' ||
+                    node.type === 'valueList' ||
+                    node.type === 'tableData' ||
+                    node.type === 'scanData'
+                )
             );
         });
         if (node) {

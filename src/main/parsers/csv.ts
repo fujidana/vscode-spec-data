@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 
 import { transposeMatrix } from './util';
 import { parseSpecScanCommand } from './spec-data';
-import type { CsvLanguage, RawParseResult, Node, DefaultAxes, SpecScanCommand } from '../parser';
+import type { CsvLanguage, RawParseResult, Node, DefaultAxes } from '../parser';
 
 const QUOTED_STRING_REGEX = /(?:"(?:[^"]|"")*")/;
 const NUMBER_REGEX = /(?:[-+]?(?:(?:\d+(?:\.\d+)?(?:[Ee][-+]?\d+)?)|[Ii]nf(?:inity)?|nan|NAN|NaN))/;
@@ -17,10 +17,11 @@ const FWF_LINE_REGEXP = new RegExp(String.raw`(?<cell>(?: *)(?<value>${NUMBER_RE
 type FwfLineParseResult = { values: number[], indices: number[] };
 
 type BlockParseResult = {
+    lineStart: number,
     lineEnd: number,
-    headers: string[] | undefined,
-    values: number[][],
-    diagnostics: vscode.Diagnostic[],
+    headers?: string[] | undefined,
+    data: number[][],
+    diagnostics?: vscode.Diagnostic[] | undefined,
 };
 
 /**
@@ -40,6 +41,31 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
 
     let isSpecOutput = false;
 
+    const acceptResult = (result: BlockParseResult, columnWise: boolean, isMatrix: boolean, defaultAxes?: DefaultAxes) => {
+        // Add the read data to the nodes.
+        let { lineStart, lineEnd, headers, data } = result;
+
+        let subtype: 'matrix-xy' | 'matrix-yx' | 'serial-2d';
+        if (columnWise) { // language !== 'csv-row'
+            subtype = isMatrix ? 'matrix-yx' : 'serial-2d';
+            data = transposeMatrix(result.data);
+            if (!headers) {
+                headers = Array(data.length).fill(0).map((_x, i) => `column ${i}`);
+            }
+        } else { // language === 'csv-row'
+            subtype = isMatrix ? 'matrix-xy' : 'serial-2d';
+            // Create a header.
+            if (!headers) {
+                headers = Array(data.length).fill(0).map((_x, i) => `row ${i}`);
+            }
+        }
+        const node: Node = { type: 'scanData', subtype, lineStart, lineEnd, headers, data, defaultAxes };
+        nodes.push(node);
+        if (result.diagnostics) {
+            diagnostics.push(...result.diagnostics);
+        }
+    };
+
     for (let lineNumber = 0; lineNumber < lineCount; lineNumber++) {
         const line = lines[lineNumber];
 
@@ -54,7 +80,7 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
             if (lineNumber === 0 && /^#\s*(.*)\bmode\s*:\s*csv-(column|row)\b/.test(line)) {
                 // Simply skip.
             } else {
-                nodes.push({ type: 'comment', lineStart: lineNumber, lineEnd: lineNumber, value: line.substring(1) });
+                nodes.push({ type: 'comment', lineStart: lineNumber, lineEnd: lineNumber, value: line.substring(1).trimStart(), raw: line });
             }
             continue;
         }
@@ -85,31 +111,34 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
 
             if (cells.length === 0) { continue; }
             const data: number[][] = [cells.map(cell => parseFloat(cell))];
-            nodes.push(makeScanDataNode(false, false, undefined, data, lineStart, lineNumber));
+            const result: BlockParseResult = { lineStart, lineEnd: lineNumber, data };
+            acceptResult(result, false, false);
             continue;
         }
 
-        let fwfLineResult: FwfLineParseResult | undefined;
         // Try to parse fixed-width format if the line contains multiple whitespaces
         // or starts with a whitespace, and the next line has the same length.
+        let fwfLineResult: FwfLineParseResult | undefined;
         if (
             columnWise &&
             (line.startsWith(' ') || line.includes('  ')) &&
             (fwfLineResult = parseFwfLine(line)) !== undefined
         ) {
-            let lineStart = lineNumber;
             const blockResult = parseFwfBlock(lines, lineNumber, fwfLineResult);
 
+            // In case of spec screen output, set default axes based on the scan head command.
+            // The first axis (0) is the index of the scan number (`#`), the index of the motor
+            // starts from 1.
             let defaultAxes: DefaultAxes | undefined;
             let scanHeadNode: Extract<Node, { type: 'scanHead' }> | undefined;
             if (isSpecOutput && (scanHeadNode = nodes.find(node => node.type === 'scanHead')) !== undefined) {
                 if (scanHeadNode.command.macro === 'mesh') {
-                    defaultAxes = { mode: 'heatmap-xyz', line: [2, 4, 0], xyz: [2, 3, 4] };
+                    defaultAxes = { mode: 'heatmap-xyz', line: [1, 3, -1], xyz: [1, 2, 3] };
                 } else if (scanHeadNode.command.macro === 'ascan') {
                     const n = scanHeadNode.command.axes.length;
-                    defaultAxes = { mode: 'line-xy', line: [2, 2 + n, 0], xyz: [2, 3, 2 + n] };
+                    defaultAxes = { mode: 'line-xy', line: [1, 1 + n, -1], xyz: [1, 2, 1 + n] };
                 } else {
-                    defaultAxes = { mode: 'line-xy', line: [2, 3, 0], xyz: [2, 3, 4] };
+                    defaultAxes = { mode: 'line-xy', line: [1, 2, -1], xyz: [1, 2, 3] };
                 }
             }
 
@@ -118,20 +147,19 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
                 blockResult.headers &&
                 nodes.length > 0 &&
                 nodes[nodes.length - 1].lineStart === lineNumber - 1 &&
-                (nodes[nodes.length - 1].type === 'comment' || nodes[nodes.length - 1].type === 'unknown')
+                (nodes[nodes.length - 1].type === 'comment' || nodes[nodes.length - 1].type === 'plaintext')
             ) {
-                lineStart--;
                 nodes.pop();
             }
-            diagnostics.push(...blockResult.diagnostics);
-            nodes.push(makeScanDataNode(true, false, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd, defaultAxes));
+            acceptResult(blockResult, columnWise, false, defaultAxes);
             lineNumber = blockResult.lineEnd;
             continue;
         }
 
+        // Try to parse CSV format if the line contains a numeric value and a following
+        // or preceding delimiter.
         let csvMatch: RegExpMatchArray | null;
         if ((csvMatch = line.match(CSV_LINE_DETECT_REGEXP)) !== null) {
-            let lineStart = lineNumber;
             const blockResult = parseCsvBlock(lines, lineNumber, csvMatch.groups!.delimiter, columnWise);
 
             // If the previous line is a header line, remove it from the nodes and treat it as headers for the data block.
@@ -140,17 +168,17 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
                 columnWise &&
                 nodes.length > 0 &&
                 nodes[nodes.length - 1].lineStart === lineNumber - 1 &&
-                (nodes[nodes.length - 1].type === 'comment' || nodes[nodes.length - 1].type === 'unknown')
+                (nodes[nodes.length - 1].type === 'comment' || nodes[nodes.length - 1].type === 'plaintext')
             ) {
-                lineStart--;
                 nodes.pop();
             }
-            diagnostics.push(...blockResult.diagnostics);
-            nodes.push(makeScanDataNode(columnWise, true, blockResult.headers, blockResult.values, lineStart, blockResult.lineEnd));
+            acceptResult(blockResult, columnWise, true);
             lineNumber = blockResult.lineEnd;
             continue;
         }
-        nodes.push({ type: 'unknown', kind: '', lineStart: lineNumber, lineEnd: lineNumber, value: line });
+
+        // If the line does not match any of the above patterns, treat it as a plaintext node.
+        nodes.push({ type: 'plaintext', lineStart: lineNumber, lineEnd: lineNumber, raw: line });
     }
 
     if (nodes.some(node => node.type === 'scanData')) {
@@ -161,25 +189,6 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
             vscode.l10n.t('Missing data.'),
         ));
         return { nodes: undefined, diagnostics };
-    }
-
-    function makeScanDataNode(columnWise: boolean, isMatrix: boolean, headers: string[] | undefined, data: number[][], lineStart: number, lineEnd: number, defaultAxes?: DefaultAxes): Node {
-        // Add the read data to the nodes.
-        let subtype: 'matrix-xy' | 'matrix-yx' | 'serial-2d';
-        if (columnWise) { // language !== 'csv-row'
-            subtype = isMatrix ? 'matrix-yx' : 'serial-2d';
-            // Transpose the two-dimensional data array.
-            data = transposeMatrix(data);
-            // Create a header if not exists.
-            if (!headers) {
-                headers = Array(data.length).fill(0).map((_x, i) => `column ${i}`);
-            }
-        } else { // language === 'csv-row'
-            subtype = isMatrix ? 'matrix-xy' : 'serial-2d';
-            // Create a header.
-            headers = Array(data.length).fill(0).map((_x, i) => `row ${i}`);
-        }
-        return { type: 'scanData', subtype, lineStart, lineEnd, headers, data, defaultAxes };
     }
 }
 
@@ -220,7 +229,7 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
     const lineCount = lines.length;
     let lineNumber: number;
     const diagnostics: vscode.Diagnostic[] = [];
-    const values: number[][] = [];
+    const data: number[][] = [];
     let headers: string[] | undefined = undefined;
 
     let firstLineIndices!: number[];
@@ -276,6 +285,7 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
                 }
                 if (isSeparated && tmpHeaders.every(header => header.trimEnd() === header)) {
                     headers = tmpHeaders.map(header => header.trimStart());
+                    lineStart--;
 
                     // // In the case of spec screen output, set the default axes for plotting.
                     // if (
@@ -333,11 +343,11 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
             // prevIndices = fwfMatches.indices;
         }
 
-        values.push(lineParseResult.values);
+        data.push(lineParseResult.values);
     }
 
     const lineEnd = lineNumber === lineCount ? lineCount - 1 : lineNumber;
-    return { lineEnd, headers, values, diagnostics };
+    return { lineStart, lineEnd, headers, data, diagnostics };
 }
 
 /**
@@ -448,6 +458,7 @@ function parseCsvBlock(lines: string[], lineStart: number, delimiter: string, co
                 const tempHeaders = parseCsvLine(prevLine, headRegexp, true);
                 if (tempHeaders && tempHeaders.length === columnCount) {
                     headers = tempHeaders;
+                    lineStart--;
                 }
             }
         } else {
@@ -466,5 +477,5 @@ function parseCsvBlock(lines: string[], lineStart: number, delimiter: string, co
         values.push(lineParseResult);
     }
     const lineEnd = lineNumber === lineCount ? lineCount - 1 : lineNumber;
-    return { lineEnd, headers, values, diagnostics };
+    return { lineStart, lineEnd, headers, data: values, diagnostics };
 }
