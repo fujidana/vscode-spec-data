@@ -165,7 +165,7 @@ export function parseSpecDataContent(text: string): RawParseResult {
             }
 
             // Add the scan data to the nodes.
-            nodes.push({ type: 'scanData', subtype: 'serial-2d', lineStart: lineStart, lineEnd: lineNumber, headers, data, defaultAxes });
+            nodes.push({ type: 'scanData', subtype: 'serial-xyz', lineStart: lineStart, lineEnd: lineNumber, headers, data, defaultAxes });
             columnCountInHeader = -1;
         } else if ((matches = line.match(unclassifiedRegex)) !== null) {
             nodes.push({ type: 'unclassified', lineStart: lineNumber, lineEnd: lineNumber, kind: matches[1], value: matches[2] });

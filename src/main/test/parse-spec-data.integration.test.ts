@@ -87,7 +87,7 @@ suite('spec-data parser', function () {
 		const scanData = result.nodes.filter(node => node.type === 'scanData');
 		const meshScan = scanData[2];
 		assert.ok(meshScan);
-		assert.strictEqual(meshScan.subtype, 'serial-2d');
+		assert.strictEqual(meshScan.subtype, 'serial-xyz');
 	});
 
 	test('creates folding ranges for scan blocks', async function () {

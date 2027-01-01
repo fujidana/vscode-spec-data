@@ -55,7 +55,7 @@ export interface ScanHeadNode extends BaseNode { type: 'scanHead', index: number
 export interface ScanDataNode extends BaseNode { type: 'scanData', subtype: ScanDataSubtype, headers: string[], data: number[][], defaultAxes?: DefaultAxes }
 export interface UnclassifiedNode extends BaseNode { type: 'unclassified', kind: string, value: string }
 
-type ScanDataSubtype = 'serial' | 'serial-2d' | 'matrix-xy' | 'matrix-yx';
+type ScanDataSubtype = 'serial' | 'serial-xyz' | 'matrix-xy' | 'matrix-yx';
 
 export type SpecScanCommand = AscanCommand | MeshScanCommand | FScanCommand | UnknownScanCommand;
 

@@ -7,7 +7,7 @@
 import type { Template } from 'plotly.js';
 // type Template = any;
 
-export type GraphMode = 'line-xy' | 'line-y' | 'heatmap-grid' | 'heatmap-xyz' | 'contour-grid' | 'contour-xyz';
+export type GraphMode = 'line-xy' | 'heatmap-grid' | 'heatmap-xyz' | 'contour-grid' | 'contour-xyz';
 
 interface TableState {
     hidden: boolean;

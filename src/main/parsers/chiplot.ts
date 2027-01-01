@@ -18,7 +18,7 @@ import type { RawParseResult, Node } from '../parser';
  * @returns The result of parsing.
  */
 export function parseChiplotContent(text: string): RawParseResult {
-    const lines = text.split(/\n|\r\n/);
+    const lines = text.split(/\r?\n/);
     const lineCount = lines.length;
     const diagnostics: vscode.Diagnostic[] = [];
 

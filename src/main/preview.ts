@@ -492,17 +492,17 @@ ${tableTitle}
                     const headers = node.headers;
                     const hidePlot = scanDataCount++ >= maximumPlots;
 
-                    let modes: { label: string, value: GraphMode }[];
-                    if (node.subtype === 'serial' || node.subtype === 'serial-2d') {
-                        modes = [{ label: 'line', value: 'line-xy' }];
-                        if (node.subtype === 'serial-2d' && node.data.length >= 3) {
+                    const modes: { label: string, value: GraphMode }[] = [];
+                    if (node.subtype === 'serial' || node.subtype === 'serial-xyz') {
+                        modes.push({ label: 'line', value: 'line-xy' });
+                        if (node.subtype === 'serial-xyz' && node.data.length >= 3) {
                             modes.push(
                                 { label: 'heatmap-xyz', value: 'heatmap-xyz' },
                                 { label: 'contour-xyz', value: 'contour-xyz' },
                             );
                         }
-                    } else { // 'matrix-xy' | 'matrix-yx'
-                        modes = [{ label: 'line', value: node.subtype === 'matrix-xy' ? 'line-y' : 'line-xy' }];
+                    } else if (node.subtype === 'matrix-xy' || node.subtype === 'matrix-yx') {
+                        modes.push({ label: 'line', value: 'line-xy' });
                         if (node.data.length > 1 && node.data[0].length > 1) {
                             modes.push(
                                 { label: 'heatmap-2d', value: 'heatmap-grid' },

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 
 import { transposeMatrix } from './util';
 import { parseSpecScanCommand } from './spec-data';
-import type { CsvLanguage, RawParseResult, Node, DefaultAxes } from '../parser';
+import type { CsvLanguage, RawParseResult, Node, DefaultAxes, ScanDataNode } from '../parser';
 
 const QUOTED_STRING_REGEX = /(?:"(?:[^"]|"")*")/;
 const NUMBER_REGEX = /(?:[-+]?(?:(?:\d+(?:\.\d+)?(?:[Ee][-+]?\d+)?)|[Ii]nf(?:inity)?|nan|NAN|NaN))/;
@@ -45,21 +45,24 @@ export function parseCsvContent(text: string, language: CsvLanguage): RawParseRe
         // Add the read data to the nodes.
         let { lineStart, lineEnd, headers, data } = result;
 
-        let subtype: 'matrix-xy' | 'matrix-yx' | 'serial-2d';
+        let subtype: ScanDataNode['subtype'];
         if (columnWise) { // language !== 'csv-row'
-            subtype = isMatrix ? 'matrix-yx' : 'serial-2d';
+            subtype = isMatrix ? 'matrix-yx' : 'serial-xyz';
             data = transposeMatrix(result.data);
             if (!headers) {
                 headers = Array(data.length).fill(0).map((_x, i) => `column ${i}`);
             }
         } else { // language === 'csv-row'
-            subtype = isMatrix ? 'matrix-xy' : 'serial-2d';
+            subtype = isMatrix ? 'matrix-xy' : 'serial-xyz';
             // Create a header.
             if (!headers) {
                 headers = Array(data.length).fill(0).map((_x, i) => `row ${i}`);
             }
+            if (!defaultAxes) {
+                defaultAxes = { mode: 'line-xy', line: [-1, data.length - 1, -1] };
+            }
         }
-        const node: Node = { type: 'scanData', subtype, lineStart, lineEnd, headers, data, defaultAxes };
+        const node: ScanDataNode = { type: 'scanData', subtype, lineStart, lineEnd, headers, data, defaultAxes };
         nodes.push(node);
         if (result.diagnostics) {
             diagnostics.push(...result.diagnostics);
