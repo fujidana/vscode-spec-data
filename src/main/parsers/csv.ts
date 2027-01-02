@@ -20,7 +20,7 @@ type BlockParseResult = {
     lineStart: number,
     lineEnd: number,
     headers?: string[] | undefined,
-    data: number[][],
+    data: (number | null)[][],
     diagnostics?: vscode.Diagnostic[] | undefined,
 };
 
@@ -359,16 +359,16 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
  * @param regexp The regular expression to match the line.
  * @returns An object containing the numeric values and the indices of the delimiters, or undefined if the line does not match the pattern.
  */
-function parseCsvLine(line: string, regexp: RegExp, isHeader: true): string[] | undefined
-function parseCsvLine(line: string, regexp: RegExp, isHeader: false): number[] | undefined;
-function parseCsvLine(line: string, regexp: RegExp, isHeader: boolean): number[] | string[] | undefined {
+function parseCsvLine(line: string, regexp: RegExp, isHeader: true): (string | null)[] | undefined
+function parseCsvLine(line: string, regexp: RegExp, isHeader: false): (number | string | null)[] | undefined;
+function parseCsvLine(line: string, regexp: RegExp, isHeader: boolean): (number | string | null)[] | undefined {
     const matches: RegExpExecArray[] = [];
-    const rawValues: string[] = [];
+    const rawValues: (string | null)[] = [];
     const indices: number[] = [];
 
     for (const match of line.matchAll(regexp)) {
         matches.push(match);
-        rawValues.push(match.groups?.value ?? '');
+        rawValues.push(match.groups?.cell ?? null);
         indices.push(match.index + match[0].length);
     }
 
@@ -376,19 +376,25 @@ function parseCsvLine(line: string, regexp: RegExp, isHeader: boolean): number[]
         return undefined;
     }
 
+    // If the first cell is empty, add a null value at the beginning of the array.
     if (matches[0].groups?.delimiter !== '') {
         indices.unshift(0);
-        rawValues.unshift('');
+        rawValues.unshift(null);
     }
 
-    if (indices.length === 0 || line.substring(indices[indices.length - 1]) !== '') {
+    if (line.substring(indices[indices.length - 1]).length !== 0) {
         return undefined;
-    } else if (isHeader) {
-        return rawValues.map(raw => raw.startsWith('"') && raw.endsWith('"') ?
-            raw.slice(1, -1).replace(/""/g, '"') :
-            raw);
     } else {
-        return rawValues.map(raw => parseFloat(raw));
+        return rawValues.map(raw => {
+            if (raw !== null) {
+                if (raw.startsWith('"') && raw.endsWith('"')) {
+                    return raw.slice(1, -1).replace(/""/g, '"');
+                } else if (!isHeader) {
+                    return parseFloat(raw);
+                }
+            }
+            return raw;
+        });
     }
 }
 
@@ -399,23 +405,23 @@ function parseCsvBlock(lines: string[], lineStart: number, delimiter: string, co
     let headRegexp: RegExp;
     let bodyRegexp: RegExp;
     if (delimiter === ',') {
-        headRegexp = new RegExp(String.raw`(?<delimiter>,|^)(?<value>${QUOTED_STRING_REGEX.source}|[^,]+)`, 'gy');
-        bodyRegexp = new RegExp(String.raw`(?<delimiter>,|^)(?<value>${NUMBER_REGEX.source}?)`, 'gy');
+        headRegexp = new RegExp(String.raw`(?<delimiter>,|^)(?<cell>${QUOTED_STRING_REGEX.source}|[^,]+)`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter>,|^)(?<cell>${QUOTED_STRING_REGEX.source}|${NUMBER_REGEX.source})?`, 'gy');
     } else if (delimiter === '\t') {
-        headRegexp = new RegExp(String.raw`(?<delimiter>\t|^)(?<value>${QUOTED_STRING_REGEX.source}|[^\t]+)`, 'gy');
-        bodyRegexp = new RegExp(String.raw`(?<delimiter>\t|^)(?<value>${NUMBER_REGEX.source}?)`, 'gy');
+        headRegexp = new RegExp(String.raw`(?<delimiter>\t|^)(?<cell>${QUOTED_STRING_REGEX.source}|[^\t]+)`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter>\t|^)(?<cell>${QUOTED_STRING_REGEX.source}|${NUMBER_REGEX.source})?`, 'gy');
     } else if (delimiter === ' ') {
-        headRegexp = new RegExp(String.raw`(?<delimiter> |^)(?<value>${QUOTED_STRING_REGEX.source}|[^ ]+)`, 'gy');
-        bodyRegexp = new RegExp(String.raw`(?<delimiter> |^)(?<value>${NUMBER_REGEX.source})`, 'gy');
+        headRegexp = new RegExp(String.raw`(?<delimiter> |^)(?<cell>${QUOTED_STRING_REGEX.source}|[^ ]+)`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter> |^)(?<cell>${QUOTED_STRING_REGEX.source}|${NUMBER_REGEX.source})?`, 'gy');
     } else {
-        headRegexp = new RegExp(String.raw`(?<delimiter>^)(?<value>${QUOTED_STRING_REGEX.source})`, 'gy');
-        bodyRegexp = new RegExp(String.raw`(?<delimiter>^)(?<value>${NUMBER_REGEX.source})`, 'gy');
+        headRegexp = new RegExp(String.raw`(?<delimiter>^)(?<cell>${QUOTED_STRING_REGEX.source})`, 'gy');
+        bodyRegexp = new RegExp(String.raw`(?<delimiter>^)(?<cell>${QUOTED_STRING_REGEX.source}|${NUMBER_REGEX.source})?`, 'gy');
     }
 
     const lineCount = lines.length;
     let lineNumber: number;
     const diagnostics: vscode.Diagnostic[] = [];
-    const values: number[][] = [];
+    const data: (number | null)[][] = [];
     let headers: string[] | undefined = undefined;
 
     let columnCount = 0;
@@ -460,7 +466,7 @@ function parseCsvBlock(lines: string[], lineStart: number, delimiter: string, co
                 }
                 const tempHeaders = parseCsvLine(prevLine, headRegexp, true);
                 if (tempHeaders && tempHeaders.length === columnCount) {
-                    headers = tempHeaders;
+                    headers = tempHeaders.map(header => header ?? '');
                     lineStart--;
                 }
             }
@@ -477,8 +483,8 @@ function parseCsvBlock(lines: string[], lineStart: number, delimiter: string, co
                 break;
             }
         }
-        values.push(lineParseResult);
+        data.push(lineParseResult.map(map => typeof map === 'number' ? map : null));
     }
     const lineEnd = lineNumber === lineCount ? lineCount - 1 : lineNumber;
-    return { lineStart, lineEnd, headers, data: values, diagnostics };
+    return { lineStart, lineEnd, headers, data, diagnostics };
 }

@@ -68,7 +68,7 @@ export function parseChiplotContent(text: string): RawParseResult {
     // Read the first line of data and check the number of columns.
     let lineNumber = 4;
     const line = lines[lineNumber];
-    const array2d: number[][] = [];
+    const array2d: (number | null)[][] = [];
     array2d.push(parseLine(line));
     const columnCount = array2d[0].length;
 
@@ -92,7 +92,7 @@ export function parseChiplotContent(text: string): RawParseResult {
     }
 
     // Normalize the number of columns in each row.
-    diagnostics.push(...validate2DArraySize(array2d, columnCount, NaN, 4, lines));
+    diagnostics.push(...validate2DArraySize(array2d, columnCount, null, 4, lines));
 
     if (rowCount > 0 && array2d.length !== rowCount) {
         diagnostics.push(new vscode.Diagnostic(

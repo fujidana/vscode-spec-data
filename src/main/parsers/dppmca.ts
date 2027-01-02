@@ -43,8 +43,8 @@ export function parseDppmcaContent(text: string): RawParseResult {
         documentSymbols.push(new vscode.DocumentSymbol(header.name, '', vscode.SymbolKind.Object, range, header.range));
 
         if (header.name === 'DATA') {
-            const array2d: number[][] = header.entries.map(line => line.split(/\s+/).map(value => parseInt(value, 10)));
-            diagnostics.push(...validate2DArraySize(array2d, 1, NaN, header.range.start.line + 1, lines));
+            const array2d: (number | null)[][] = header.entries.map(line => line.split(/\s+/).map(value => parseInt(value, 10)));
+            diagnostics.push(...validate2DArraySize(array2d, 1, null, header.range.start.line + 1, lines));
             const node: Node = {
                 type: 'scanData',
                 subtype: 'serial',

@@ -138,7 +138,7 @@ export function parseSpecDataContent(text: string): RawParseResult {
 
             // Read the rest of lines until the next empty line, unknown line, or EOF,
             // and make a two-dimensional array of numeric data.
-            const data0: number[][] = [];
+            const data0: (number | null)[][] = [];
             for (; lineNumber + 1 < lineCount; lineNumber++) {
                 const blockline = lines[lineNumber + 1];
                 if (blockline.match(unclassifiedRegex) || blockline.match(emptyLineRegex)) {
@@ -150,7 +150,7 @@ export function parseSpecDataContent(text: string): RawParseResult {
                 const rows = blockline.trim().split(/ {1,}|\t/);
                 data0.push(rows.map(item => parseFloat(item)));
             }
-            diagnostics.push(...validate2DArraySize(data0, headers.length, NaN, lineStart + 1, lines));
+            diagnostics.push(...validate2DArraySize(data0, headers.length, null, lineStart + 1, lines));
             // Transpose the two-dimensional data array.
             const data = transposeMatrix(data0);
 

@@ -503,15 +503,17 @@ ${tableTitle}
                         }
                     } else if (node.subtype === 'matrix-xy' || node.subtype === 'matrix-yx') {
                         modes.push({ label: 'line', value: 'line-xy' });
-                        if (node.data.length > 1 && node.data[0].length > 1) {
+                        if (node.data.length >= 2 && node.data[0].length >= 2) {
                             modes.push(
                                 { label: 'heatmap-2d', value: 'heatmap-grid' },
                                 { label: 'contour-2d', value: 'contour-grid' },
                             );
                         }
-                        if (node.data.length > 2 && node.data[0].length > 1) {
-                            modes.push({ label: 'heatmap-xyz', value: 'heatmap-xyz' });
-                            modes.push({ label: 'contour-xyz', value: 'contour-xyz' });
+                        if (node.data.length >= 3 && node.data[0].length >= 2) {
+                            modes.push(
+                                { label: 'heatmap-xyz', value: 'heatmap-xyz' },
+                                { label: 'contour-xyz', value: 'contour-xyz' },
+                            );
                         }
                     }
 

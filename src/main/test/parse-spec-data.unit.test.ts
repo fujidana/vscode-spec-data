@@ -9,7 +9,7 @@ suite('spec-data parser unit tests', () => {
 
 		const scanData = result.nodes.find(node => node.type === 'scanData');
 		assert.ok(scanData);
-		assert.deepStrictEqual(scanData.data, [[1, 2], [NaN, 3]]);
+		assert.deepStrictEqual(scanData.data, [[1, 2], [null, 3]]);
 		assert.strictEqual(result.diagnostics.length, 1);
 		assert.strictEqual(result.diagnostics[0].range.start.line, 3);
 	});

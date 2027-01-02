@@ -51,8 +51,8 @@ export interface NameListNode extends BaseListNode { type: 'nameList', kind: 'mo
 export interface MnemonicListNode extends BaseListNode { type: 'mnemonicList', kind: 'motor' | 'counter', values: string[] }
 export interface ValueListNode extends BaseListNode { type: 'valueList', kind: 'motor', values: number[] }
 export interface TableDataNode extends BaseNode { type: 'tableData', kind: string, values: ((string | null)[] | (number | null)[])[], keyIndex?: number, headers?: string[] }
-export interface ScanHeadNode extends BaseNode { type: 'scanHead', index: number, command: SpecScanCommand };
-export interface ScanDataNode extends BaseNode { type: 'scanData', subtype: ScanDataSubtype, headers: string[], data: number[][], defaultAxes?: DefaultAxes }
+export interface ScanHeadNode extends BaseNode { type: 'scanHead', index: number, command: SpecScanCommand }
+export interface ScanDataNode extends BaseNode { type: 'scanData', subtype: ScanDataSubtype, headers: string[], data: (number | null)[][], defaultAxes?: DefaultAxes }
 export interface UnclassifiedNode extends BaseNode { type: 'unclassified', kind: string, value: string }
 
 type ScanDataSubtype = 'serial' | 'serial-xyz' | 'matrix-xy' | 'matrix-yx';
