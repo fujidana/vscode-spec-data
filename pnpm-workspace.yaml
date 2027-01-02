@@ -2,6 +2,6 @@ allowBuilds:
   '@playwright/browser-chromium': true
   esbuild: true
 overrides:
-  '@vscode/test-cli>c8@<12.0.0': '^12.0.0'
-  minimatch@>=7.0.0 <11.0.25: '>=11.0.25'
-  glob@>=13.0.5 <=14.0.5: '^14.0.6'
+  '@vscode/test-cli>c8@<12.0.0': ^12.0.0
+  minimatch@>=7.0.0 <11.0.25: ^11.0.25
+  glob@<15.0.14: ^15.0.14
