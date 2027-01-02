@@ -254,7 +254,7 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
         if (lineParseResult === undefined) {
             diagnostics.push(new vscode.Diagnostic(
                 new vscode.Range(lineNumber, 0, lineNumber, line.length),
-                vscode.l10n.t('The line does not match the fixed-width format.'),
+                vscode.l10n.t('Expected a line in the fixed-width format.'),
                 vscode.DiagnosticSeverity.Warning,
             ));
             lineNumber--;
@@ -339,7 +339,7 @@ function parseFwfBlock(lines: string[], lineStart: number, firstLineParseResult:
                     lineParseResult.indices[misalignedIndex]);
                 diagnostics.push(new vscode.Diagnostic(
                     range,
-                    vscode.l10n.t('Found a misaligned column.'),
+                    vscode.l10n.t('Misaligned column.'),
                     vscode.DiagnosticSeverity.Information,
                 ));
             }
@@ -441,7 +441,7 @@ function parseCsvBlock(lines: string[], lineStart: number, delimiter: string, co
         if (lineParseResult === undefined) {
             diagnostics.push(new vscode.Diagnostic(
                 new vscode.Range(lineNumber, 0, lineNumber, line.length),
-                vscode.l10n.t('The line does not match the character-separated values format.'),
+                vscode.l10n.t('Expected a line in the character-separated values format.'),
                 vscode.DiagnosticSeverity.Warning,
             ));
 

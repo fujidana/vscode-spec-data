@@ -6,6 +6,29 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
 
 ## [Unreleased]
 
+## [2.8.0] -- 2027-01-02
+
+### Added
+
+- Display parameter sets in DPPMCA files as tables. PR [#86](https://github.com/fujidana/vscode-spec-data/pull/86).
+
+### Changed
+
+- Overhaul the parsers. This includes many improvements in handling character-separated values (CSV) and fixed-width field formats. PR [#83](https://github.com/fujidana/vscode-spec-data/pull/83), [#85](https://github.com/fujidana/vscode-spec-data/pull/85), [#87](https://github.com/fujidana/vscode-spec-data/pull/87), [#90](https://github.com/fujidana/vscode-spec-data/pull/90).
+  - Strings quoted with double quotation marks are now allowed in CSV files. [#90](https://github.com/fujidana/vscode-spec-data/pull/90).
+  - Diagnostics for parsing errors and warnings are now more informative and accurate.
+  - Improve the axis selection behavior for __spec__ screen output (fixed-width field formats exported by the _Code Lens_ feature of `fujidana.spev-log` extension). PR [#90](https://github.com/fujidana/vscode-spec-data/pull/90).
+- Bump `plotly.js-cartesian-dist-min` dependency to 4.4.0.
+
+### Fixed
+
+- Fix an issue where the live preview panel title was not updated when selecting a file that fails to parse. PR [#82](https://github.com/fujidana/vscode-spec-data/pull/82).
+- Fix an issue where the preview was not updated when a live preview was open and "Show Preview" command was executed on another file. PR [#81](https://github.com/fujidana/vscode-spec-data/pull/81).
+
+### Security
+
+- Restrict more configuration settings in untrusted workspaces.
+
 ## [2.7.1] -- 2026-12-08
 
 ### Changed
@@ -503,7 +526,8 @@ All notable changes to the `fujidana.spec-data` VS Code extension will be docume
   - _Open Preview_
   - _Open Preview to the Side_
 
-[Unreleased]: https://github.com/fujidana/vscode-spec-data/compare/v2.7.1...HEAD
+[Unreleased]: https://github.com/fujidana/vscode-spec-data/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/fujidana/vscode-spec-data/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/fujidana/vscode-spec-data/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/fujidana/vscode-spec-data/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/fujidana/vscode-spec-data/compare/v2.6.0...v2.6.1

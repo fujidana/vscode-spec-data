@@ -3,7 +3,7 @@
 	"name": "spec-data",
 	"displayName": "spec data",
 	"description": "spec data and CSV support for VS Code, including graph/plot preview",
-	"version": "2.7.1",
+	"version": "2.8.0",
 	"engines": {
 		"vscode": "^1.140.0"
 	},
@@ -686,26 +686,26 @@
 		"js-yaml:dppmca": "js-yaml syntaxes/dppmca.tmLanguage.yaml > syntaxes/dppmca.tmLanguage.json",
 		"js-yaml:chiplot": "js-yaml syntaxes/chiplot.tmLanguage.yaml > syntaxes/chiplot.tmLanguage.json",
 		"l10n-export": "pnpm dlx @vscode/l10n-dev export -o ./l10n ./src",
-		"fetch-plotly": "curl --fail --no-progress-meter --create-dirs --output ./dist/webview/plotly-cartesian.min.js https://cdn.plot.ly/plotly-cartesian-4.3.1.min.js"
+		"fetch-plotly": "curl --fail --no-progress-meter --create-dirs --output ./dist/webview/plotly-cartesian.min.js https://cdn.plot.ly/plotly-cartesian-4.4.0.min.js"
 	},
 	"devDependencies": {
 		"@esbuild-plugins/node-globals-polyfill": "^0.2.3",
 		"@types/assert": "^1.5.11",
 		"@types/mocha": "^10.0.10",
 		"@types/node": "24.x",
-		"@types/plotly.js": "^3.0.15",
+		"@types/plotly.js": "^3.0.16",
 		"@types/vscode": "^1.140.0",
 		"@types/vscode-webview": "^1.57.5",
-		"@vscode/test-cli": "^0.0.15",
-		"@vscode/test-electron": "^3.1.0",
+		"@vscode/test-cli": "^0.0.16",
+		"@vscode/test-electron": "^4.0.0",
 		"@vscode/test-web": "^0.0.81",
 		"assert": "^2.1.0",
 		"esbuild": "^0.28.2",
-		"eslint": "^10.16.0",
-		"glob": "^14.0.8",
-		"js-yaml": "^5.5.1",
+		"eslint": "^10.17.0",
+		"glob": "^14.0.9",
+		"js-yaml": "^5.6.2",
 		"mocha": "^12.0.3",
 		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.74.0"
+		"typescript-eslint": "^8.79.0"
 	}
 }
