@@ -213,52 +213,7 @@ export class Preview {
                             y2: y2Data,
                             action: messageIn.callback,
                         } satisfies MessageToWebview);
-                    } else if (messageIn.plotType === 'heatmap' && messageIn.dataType === 'mesh-scan') {
-                        // Send back the selected data for heatmap, after reshaping the selected 1D data into a 2D array.
 
-                        // if (node.subtype !== 'serial') { return; }
-                        if (messageIn.selection < 0 || messageIn.selection >= node.data.length || !node.parameter || node.parameter.macro !== 'mesh') { return; }
-
-                        const expectedLength = (node.parameter.interval0 + 1) * (node.parameter.interval1 + 1);
-                        const selectedData = node.data[messageIn.selection];
-                        let tmpData: (number | null)[];
-                        if (selectedData.length === expectedLength) {
-                            tmpData = selectedData;
-                        } else if (selectedData.length < expectedLength) {
-                            tmpData = selectedData.concat(new Array(expectedLength - selectedData.length).fill(null));
-                        } else {
-                            // console.log('The length of the selected data is longer than expected. The extra data will be ignored.');
-                            tmpData = selectedData.slice(0, expectedLength);
-                        }
-
-                        // Reshape the selected 1D data into a 2D array for heatmap.
-                        const zData: (number | null)[][] = [];
-                        for (let i = 0; i < node.parameter.interval1 + 1; i++) {
-                            zData.push(tmpData.slice(i * (node.parameter.interval0 + 1), (i + 1) * (node.parameter.interval0 + 1)));
-                        }
-
-                        // Send the data to webview.
-                        this.panel.webview.postMessage({
-                            type: 'updatePlot',
-                            plotType: 'heatmap',
-                            dataType: 'grid',
-                            graphNumber: messageIn.graphNumber,
-                            x: {
-                                label: node.headers[0],
-                                start: node.parameter.start0,
-                                delta: (node.parameter.finish0 - node.parameter.start0) / node.parameter.interval0,
-                            },
-                            y: {
-                                label: node.headers[1],
-                                start: node.parameter.start1,
-                                delta: (node.parameter.finish1 - node.parameter.start1) / node.parameter.interval1,
-                            },
-                            z: {
-                                label: node.headers[messageIn.selection],
-                                array: zData,
-                            },
-                            action: messageIn.callback,
-                        } satisfies MessageToWebview);
                     } else if ((messageIn.plotType === 'heatmap' || messageIn.plotType === 'contour') && messageIn.dataType === 'grid') {
                         // Send back the original 2D array for a heatmap or contour plot.
                         // X- and Y-scales are not configurable in this format.
@@ -443,12 +398,14 @@ div.graphDiv {
                     lines.push(`<p ${attributesForNode(node)}><em>Date</em>: ${sanitizedString(node.value)}</p>`);
                 } else if (node.type === 'comment') {
                     lines.push(`<p ${attributesForNode(node)}><em>#</em> ${sanitizedString(node.value)}</p>`);
+                } else if (node.type === 'plaintext') {
+                    lines.push(`<p ${attributesForNode(node)}>${sanitizedString(node.raw)}</p>`);
                 } else if (node.type === 'mnemonicList') {
                     mnemonicLists[node.kind] = node.values.map(value => sanitizedString(value));
                 } else if (node.type === 'nameList') {
                     nameLists[node.kind] = node.values.map(value => sanitizedString(value));
                 } else if (node.type === 'scanHead') {
-                    lines.push(`<h2 ${attributesForNode(node)}>Scan ${node.index}: <code>${sanitizedString(node.code)}</code></h2>`);
+                    lines.push(`<h2 ${attributesForNode(node)}>Scan ${node.index}: <code>${sanitizedString(node.command.raw)}</code></h2>`);
                 } else if (node.type === 'valueList' || node.type === 'tableData') {
                     lines.push(`<div ${attributesForNode(node)}><div class="valueListDiv">`);
 
@@ -535,34 +492,28 @@ ${tableTitle}
                     const headers = node.headers;
                     const hidePlot = scanDataCount++ >= maximumPlots;
 
-                    let modes: { label: string, value: GraphMode }[];
-                    if (node.subtype === 'serial') {
-                        modes = [{ label: 'line', value: 'line-xy' }];
-                        if (node.parameter?.macro === 'mesh') {
+                    const modes: { label: string, value: GraphMode }[] = [];
+                    if (node.subtype === 'serial' || node.subtype === 'serial-xyz') {
+                        modes.push({ label: 'line', value: 'line-xy' });
+                        if (node.subtype === 'serial-xyz' && node.data.length >= 3) {
                             modes.push(
-                                { label: 'heatmap', value: 'heatmap-mesh-scan' },
-                                // { label: 'heatmap', value: 'heatmap-xyz' },
-                                { label: 'contour', value: 'contour-xyz' },
-                            );
-                        } else if (node.parameter?.macro === 'fscan' && node.headers.findIndex(header => header === 'Epoch') > 1) {
-                            // Enable 'heatmap' and 'contour' modes for 'fscan' with multiple motors.
-                            // The number of motors can be inferred from the number of column names before 'Epoch'.
-                            modes.push(
-                                { label: 'heatmap', value: 'heatmap-xyz' },
-                                { label: 'contour', value: 'contour-xyz' },
+                                { label: 'heatmap-xyz', value: 'heatmap-xyz' },
+                                { label: 'contour-xyz', value: 'contour-xyz' },
                             );
                         }
-                    } else { // 'matrix-xy' | 'matrix-yx'
-                        modes = [{ label: 'line', value: node.subtype === 'matrix-xy' ? 'line-y' : 'line-xy' }];
-                        if (node.data.length > 1 && node.data[0].length > 1) {
+                    } else if (node.subtype === 'matrix-xy' || node.subtype === 'matrix-yx') {
+                        modes.push({ label: 'line', value: 'line-xy' });
+                        if (node.data.length >= 2 && node.data[0].length >= 2) {
                             modes.push(
                                 { label: 'heatmap-2d', value: 'heatmap-grid' },
                                 { label: 'contour-2d', value: 'contour-grid' },
                             );
                         }
-                        if (node.data.length > 2 && node.data[0].length > 1) {
-                            modes.push({ label: 'heatmap-xyz', value: 'heatmap-xyz' });
-                            modes.push({ label: 'contour-xyz', value: 'contour-xyz' });
+                        if (node.data.length >= 3 && node.data[0].length >= 2) {
+                            modes.push(
+                                { label: 'heatmap-xyz', value: 'heatmap-xyz' },
+                                { label: 'contour-xyz', value: 'contour-xyz' },
+                            );
                         }
                     }
 
@@ -579,21 +530,29 @@ Plot
 mode: 
 <select class="modeSelect">`);
 
-                        lines.push(...modes.map(mode => `<option value="${mode.value}">${mode.label}</option>`));
+                        lines.push(...modes.map(mode => `<option value="${mode.value}"${node.defaultAxes?.mode === mode.value ? ' selected' : ''}>${mode.label}</option>`));
                         lines.push(`</select>
 </label>
 </span>
 <span class="axesSpan">`);
 
                         for (let i = 0; i < 3; i++) {
-                            const lineSelectionAttr = node.defaultAxes?.line ?
-                                ` data-line-selection="${node.defaultAxes.line[i]}"` :
-                                '';
-                            lines.push(`<span class="x${i} axisSpan">
-;
+                            let datasetAttr = '';
+                            if (node.defaultAxes) {
+                                if (node.defaultAxes?.line) {
+                                    datasetAttr += ` data-line-selection="${node.defaultAxes.line[i] + 1}"`;
+                                }
+                                if (node.defaultAxes?.grid) {
+                                    datasetAttr += ` data-grid-selection="${node.defaultAxes.grid[i] + 1}"`;
+                                }
+                                if (node.defaultAxes?.xyz) {
+                                    datasetAttr += ` data-xyz-selection="${node.defaultAxes.xyz[i] + 1}"`;
+                                }
+                            }
+                            lines.push(`<span class="x${i} axisSpan">;
 <label class="x${i} dataLabel">
 <span class="x${i} dataAxisNameSpan"><var>x</var><sub>${i}</sub></span>:
-<select class="x${i} dataSelect"${lineSelectionAttr}>`);
+<select class="x${i} dataSelect"${datasetAttr}>`);
 
                             ['[extra]', ...headers].forEach((header, j) => {
                                 lines.push(`<option value="${j}">${sanitizedString(header)}</option>`);
@@ -613,7 +572,7 @@ mode:
                         lines.push(`<div class="graphDiv"></div>`);
                     }
                     lines.push(`</div></div>`);
-                } else if (node.type === 'unknown') {
+                } else if (node.type === 'unclassified') {
                     if (this.parseResult.language !== SPEC_DATA_FILTER.language) {
                         lines.push(`<p ${attributesForNode(node)}><em>${sanitizedString(node.kind)}</em> ${sanitizedString(node.value)}</p>`);
                     }
@@ -692,7 +651,16 @@ mode:
         const node = this.parseResult?.nodes?.find(node => {
             return (
                 node.lineEnd >= line &&
-                (node.type === 'file' || node.type === 'date' || node.type === 'comment' || node.type === 'scanHead' || node.type === 'valueList' || node.type === 'tableData' || node.type === 'scanData')
+                (
+                    node.type === 'file' ||
+                    node.type === 'date' ||
+                    node.type === 'comment' ||
+                    node.type === 'plaintext' ||
+                    node.type === 'scanHead' ||
+                    node.type === 'valueList' ||
+                    node.type === 'tableData' ||
+                    node.type === 'scanData'
+                )
             );
         });
         if (node) {

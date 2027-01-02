@@ -60,7 +60,7 @@ suite('spec-data parser', function () {
 
 		assert.deepStrictEqual(result.nodes.slice(0, 3), [
 			{ type: 'file', lineStart: 0, lineEnd: 0, value: './spec-data_ok_01.spec' },
-			{ type: 'unknown', lineStart: 1, lineEnd: 1, kind: 'E', value: '1727941192' },
+			{ type: 'unclassified', lineStart: 1, lineEnd: 1, kind: 'E', value: '1727941192' },
 			{ type: 'date', lineStart: 2, lineEnd: 2, value: 'Thu Oct 03 16:39:52 2024' },
 		]);
 		assert.ok(result.nodes.some(node => node.type === 'comment' && node.value === 'spec  User = eh2user'));
@@ -87,19 +87,7 @@ suite('spec-data parser', function () {
 		const scanData = result.nodes.filter(node => node.type === 'scanData');
 		const meshScan = scanData[2];
 		assert.ok(meshScan);
-		assert.strictEqual(meshScan.subtype, 'serial');
-		assert.deepStrictEqual(meshScan.parameter, {
-			macro: 'mesh',
-			motor0: 'nx',
-			start0: 82.6,
-			finish0: 90.6,
-			interval0: 16,
-			motor1: 'nz',
-			start1: 123.62,
-			finish1: 131.62,
-			interval1: 16,
-			time: 0.2,
-		});
+		assert.strictEqual(meshScan.subtype, 'serial-xyz');
 	});
 
 	test('creates folding ranges for scan blocks', async function () {

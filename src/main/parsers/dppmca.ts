@@ -10,7 +10,7 @@ import type { RawParseResult, Node } from '../parser';
  */
 export function parseDppmcaContent(text: string): RawParseResult {
 
-    const lines = text.split(/\r\n|\n/);
+    const lines = text.split(/\r?\n/);
     const lineCount = lines.length;
 
     const foldingRanges: vscode.FoldingRange[] = [];
@@ -43,8 +43,8 @@ export function parseDppmcaContent(text: string): RawParseResult {
         documentSymbols.push(new vscode.DocumentSymbol(header.name, '', vscode.SymbolKind.Object, range, header.range));
 
         if (header.name === 'DATA') {
-            const array2d: number[][] = header.entries.map(line => line.split(/\s+/).map(value => parseInt(value, 10)));
-            diagnostics.push(...validate2DArraySize(array2d, 1, NaN, header.range.start.line + 1, lines));
+            const array2d: (number | null)[][] = header.entries.map(line => line.split(/\s+/).map(value => parseInt(value, 10)));
+            diagnostics.push(...validate2DArraySize(array2d, 1, null, header.range.start.line + 1, lines));
             const node: Node = {
                 type: 'scanData',
                 subtype: 'serial',
@@ -125,7 +125,7 @@ export function parseDppmcaContent(text: string): RawParseResult {
             const message = vscode.l10n.t('Unsupported block name: {0}.', header.name);
             diagnostics.push(new vscode.Diagnostic(header.range, message, vscode.DiagnosticSeverity.Warning));
             const node: Node = {
-                type: 'unknown',
+                type: 'unclassified',
                 lineStart: header.range.start.line,
                 lineEnd: lineNumber,
                 kind: header.name,

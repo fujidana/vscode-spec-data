@@ -85,8 +85,8 @@ suite('DPPMCA block parsing', function () {
 		assert.strictEqual(parsed.diagnostics.length, 1);
 		assert.deepStrictEqual(rangeToArray(parsed.diagnostics[0].range), [0, 0, 0, 16]);
 		assert.ok(parsed.nodes);
-		assert.deepStrictEqual(parsed.nodes.find(node => node.type === 'unknown'), {
-			type: 'unknown',
+		assert.deepStrictEqual(parsed.nodes.find(node => node.type === 'unclassified'), {
+			type: 'unclassified',
 			lineStart: 0,
 			lineEnd: 2,
 			kind: 'CUSTOM BLOCK',

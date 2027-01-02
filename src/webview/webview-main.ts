@@ -87,7 +87,7 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
 
     const graphState = state.graphStates[index];
 
-    if (graphState.mode === 'line-y' || graphState.mode === 'line-xy') {
+    if (graphState.mode === 'line-xy') {
         if (state.enableMultipleSelection === true) {
             [...dataSelects].forEach((select, j) => {
                 // Set 'size' attributes for all axes, which turns the dropdown lists into list boxes.
@@ -137,7 +137,7 @@ const updateForEnableMultipleSelection = function (index: number, scanDataDiv: H
                 }
             });
         }
-    } else if (graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-grid' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-grid' || graphState.mode === 'contour-xyz') {
+    } else if (graphState.mode === 'heatmap-grid' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-grid' || graphState.mode === 'contour-xyz') {
         [...dataSelects].forEach((select, j) => {
             // Multiple selection is not allowed for heatmap and contour plots.
             select.size = 0;
@@ -185,14 +185,14 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
 
     const graphState = state.graphStates[index];
 
-    if (graphState.mode === 'line-y' || graphState.mode === 'line-xy') {
+    if (graphState.mode === 'line-xy') {
         const hideAxes = [false, false, !state.enableRightAxis];
         const axisNameHTMLs = ['<var>x</var>', '<var>y</var>', '<var>y</var><sub>2</sub>'];
         const extraLabels = ['[point]', '[none]', '[none]'];
         const hideExtraOptions = [false, true, false];
         const hideLogSpans = [true, false, false];
         const selections = [
-            dataSelects[0].length <= 2 || graphState.mode === 'line-y' ? 0 : 1,
+            dataSelects[0].length <= 2 ? 0 : 1,
             dataSelects[1].length - 1,
             0,
         ];
@@ -211,8 +211,8 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
                 graphState.selections[j] = dataSelects[j].selectedIndex;
             }
         }
-    } else if (graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-xyz' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-xyz' || graphState.mode === 'contour-grid') {
-        const hideXYAxes = graphState.mode === 'heatmap-mesh-scan' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
+    } else if (graphState.mode === 'heatmap-xyz' || graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-xyz' || graphState.mode === 'contour-grid') {
+        const hideXYAxes = graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
         const hideZAxis = graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid';
 
         const hideAxes = [hideXYAxes, hideXYAxes, hideZAxis];
@@ -229,8 +229,13 @@ const updateForModeSelect = function (index: number, scanDataDiv: HTMLDivElement
             options[0].hidden = true;
             logSpans[j].hidden = true;
             if (updateSelection) {
-                dataSelects[j].selectedIndex = selections[j];
-                graphState.selections[j] = selections[j];
+                const defaultSelectionStr = graphState.mode === 'heatmap-xyz' || graphState.mode === 'contour-xyz' ?
+                    dataSelects[j].dataset.xyzSelection :
+                    dataSelects[j].dataset.gridSelection;
+                dataSelects[j].selectedIndex = defaultSelectionStr !== undefined ?
+                    parseInt(defaultSelectionStr) :
+                    selections[j];
+                graphState.selections[j] = dataSelects[j].selectedIndex;
             }
         }
     }
@@ -251,7 +256,7 @@ const updatePlotContent = function (index: number, scanDataDiv: HTMLDivElement, 
     const convertToArrayIfNeeded = (selection: number | number[]) => Array.isArray(selection) ? selection.map(s => s - 1) : [selection - 1];
 
     if (!graphState.hidden) {
-        if (graphState.mode === 'line-y' || graphState.mode === 'line-xy') {
+        if (graphState.mode === 'line-xy') {
             vscode.postMessage({
                 type: 'requestData',
                 plotType: 'line',
@@ -261,15 +266,6 @@ const updatePlotContent = function (index: number, scanDataDiv: HTMLDivElement, 
                     y1: convertToArrayIfNeeded(graphState.selections[1]),
                     y2: state.enableRightAxis ? convertToArrayIfNeeded(graphState.selections[2]) : [],
                 },
-                callback,
-            } satisfies MessageFromWebview);
-        } else if (graphState.mode === 'heatmap-mesh-scan') {
-            vscode.postMessage({
-                type: 'requestData',
-                plotType: 'heatmap',
-                dataType: 'mesh-scan',
-                graphNumber: index,
-                selection: convertToNumberIfNeeded(graphState.selections[2]), // z-axis selection
                 callback,
             } satisfies MessageFromWebview);
         } else if (graphState.mode === 'heatmap-grid' || graphState.mode === 'contour-grid') {
@@ -447,7 +443,7 @@ const logInputChangeHandler = function (event: Event) {
 
         if (graphDivs.length !== 1) { return; }
 
-        if (graphState.mode === 'line-y' || graphState.mode === 'line-xy') {
+        if (graphState.mode === 'line-xy') {
             // Save the current state.
             graphState.logs[j] = logInput.checked;
             vscode.setState(state);
@@ -527,7 +523,7 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
 
         if (messageIn.plotType === 'line') {
             // Draw a line plot.
-            // if (graphState.mode !== 'line-y' && graphState.mode !== 'line-xy') { return; }
+            // if (graphState.mode !== 'line-xy') { return; }
 
             data.push(...messageIn.y1.map(y_i => {
                 return {
@@ -648,7 +644,7 @@ window.addEventListener('message', (event: MessageEvent<MessageToWebview>) => {
 
             if ([x2DataSelects, x2Spans].some(element => element.length !== 1) || state.graphStates.length < i) { continue; }
 
-            if (state.graphStates[i].mode === 'line-y' || state.graphStates[i].mode === 'line-xy') {
+            if (state.graphStates[i].mode === 'line-xy') {
                 x2Spans[0].hidden = !messageIn.flag;
             } else {
                 // Do nothing.
