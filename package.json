@@ -653,9 +653,14 @@
 			"supported": "limited",
 			"description": "%capabilities.untrustedWorkspaces.description%",
 			"restrictedConfigurations": [
+				"spec-data.preview.applyContentSecurityPolicy",
+				"spec-data.preview.plot.colorScale",
+				"spec-data.preview.plot.height",
+				"spec-data.preview.plot.maximumNumberOfPlots",
 				"spec-data.preview.plot.template.data",
 				"spec-data.preview.plot.template.layout",
-				"spec-data.preview.applyContentSecurityPolicy"
+				"spec-data.preview.table.columnsPerRow",
+				"spec-data.preview.table.hide"
 			]
 		}
 	},
